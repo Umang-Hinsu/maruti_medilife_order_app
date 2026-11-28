@@ -1,0 +1,4 @@
+ALTER TABLE "stock_imports" DROP CONSTRAINT "stock_imports_applied_revision_unique";--> statement-breakpoint
+ALTER TABLE "stock_imports" DROP CONSTRAINT "stock_imports_revision_valid";--> statement-breakpoint
+CREATE UNIQUE INDEX "stock_imports_changed_revision_unique" ON "stock_imports" USING btree ("applied_revision") WHERE "stock_imports"."applied_revision" > "stock_imports"."base_revision";--> statement-breakpoint
+ALTER TABLE "stock_imports" ADD CONSTRAINT "stock_imports_revision_valid" CHECK ("stock_imports"."base_revision" >= 0 and ("stock_imports"."applied_revision" is null or "stock_imports"."applied_revision" >= "stock_imports"."base_revision"));
