@@ -1,52 +1,76 @@
-# Maruti Medilife — IndexedDB synchronization
+# IndexedDB synchronization
 
-Phase 11 delivers the backend contracts. Dexie stores, request scheduling and browser coordination are for the frontend phase.
+PostgreSQL remains authoritative. The frontend uses a versioned Dexie database named `maruti-medilife` after authentication is verified. Schema version 2 upgrades the existing database in place. Legacy rows are discarded during upgrade because they lack an ownership epoch and completeness counts.
 
-## Storage and authority
-
-| Dexie table | Primary key | Secondary indexes or metadata |
+| Table | Primary key | Indexes and contents |
 |---|---|---|
-| companies | id | Normalized name if needed for sorting |
-| products | id | companyId, normalizedName |
-| customers | id | normalizedName |
-| sync_metadata | key | Separate inventory and customer revisions, ETags, completeness flags, refresh timestamps and a local cache epoch |
+| companies | Backend UUID | normalizedName. Active companies only. |
+| products | Backend UUID | companyId, normalizedName, compound companyId + normalizedName. Active products only, including zero stock. |
+| customers | Backend UUID | normalizedName. Active compact customer records. |
+| sync_metadata | Dataset or owner key | Owner ID and epoch, separate decimal revisions, ETags, snapshot and local sync times, row counts and minimum required revisions for stale datasets. |
 
-The inventory snapshot includes active companies and active products with stock, MRP and image paths. It includes active products at zero stock. The compact customer snapshot contains the active selection fields id, name, contactPerson, mobile, city, active and updatedAt. Fetch full details when needed for address or GSTIN. Keep IndexedDB limited to inventory and customers. Keep authentication tokens out of IndexedDB and use PostgreSQL to validate actual stock, price and customer eligibility online.
+Inventory snapshots expose sellable `stockQuantity`, decimal-text MRP and image paths. They omit reported closing stock and per-product timestamps. Membership in the snapshot represents activity. Customer snapshots omit address and GSTIN. A full customer mutation can supply those details, which are retained across snapshot replacements only while the customer's backend `updatedAt` matches. Future screens can request customer detail when needed. Order history comes from backend snapshots. Product image binaries and credentials are outside the cache.
 
-## First login, opening and resuming
+## Lifecycle and requests
 
-1. Authenticate before accessing application caches. Open an account-scoped Dexie cache. Download any missing complete snapshot on first login.
-2. On app open, resume after a configurable stale period, or explicit refresh, GET /api/v1/sync/version. Compare the two decimal revisions separately. Fetch only the missing or changed snapshots. Use TanStack Query to deduplicate requests per account and dataset. Browse, search and filter locally once cached.
-3. Send a stored snapshot ETag only when a corresponding complete cache exists. A 304 has no body and leaves the cache unchanged. If the local data is absent despite a 304, retry without the ETag.
-4. Install each complete snapshot and its revision, ETag and timestamp in one Dexie transaction. Read current metadata inside that transaction. Compare revisions as BigInt and discard responses older than the cached revision. Use the revision in the snapshot response, which can be newer than the earlier version check.
+- After login or session restoration, claim the cache for the verified account. A different owner atomically clears the old rows and receives a new epoch. Open requests check that epoch and an abort signal before reading or writing.
+- Call `GET /sync/version` at initialization, on reconnect, on manual refresh and on visible resume after `VITE_CACHE_FRESHNESS_MS` (300000 by default). The two dataset revisions are compared independently as BigInt. Tab-local calls share one request. Web Locks serialize refresh cycles across tabs where supported. There is no polling or route-level cache fetching.
+- Download only incomplete, stale or newer datasets. Validate the response before replacement, including UUIDs, decimals, unique IDs, product company references and active customer rows. Replacement and metadata use one Dexie transaction per dataset. A failed download or transaction preserves the prior committed rows. Metadata stores row counts so missing rows trigger a fresh fetch even when the server revision matches.
+- Keep the last accepted ETag for a complete snapshot and send it when revalidating. A bodyless 304 is acceptable only when the valid local snapshot still matches the request and satisfies the newest required revision. Otherwise retry without the ETag. Express exposes ETag through CORS. Revisions below the version check or a pending mutation floor cannot overwrite cached rows.
+- Already verified sessions can browse valid cached rows through offline or transport failures. Repository results distinguish unavailable data from an empty result and indicate staleness. Authentication still requires the backend. The shell shows sync status, times and manual retry without blocking navigation.
 
-## Mutation responses
+## Mutation updates
 
-- Order create, edit, cancel and stock reconciliation return previousInventoryRevision, inventoryRevision and affectedProducts. With a complete cache at the previous revision, update affected quantities and remove inactive rows. Refresh if an expected active row is absent. Billing and notes-only mutations leave inventory unchanged.
-- Image updates return the same revision pair and product ID and image path. Patch the path only on an existing cached row. Inactive products stay out of the cache.
-- Excel confirmation returns baseRevision and inventoryRevision. If the revision advanced, refresh the full inventory snapshot because the result contains counts rather than a complete catalog delta.
-- Customer mutations return previousCustomerRevision and customerRevision next to data. Project active rows into the compact customer fields and remove inactive rows. Customer edits never change inventory revision.
-- Apply a delta only if the local cache is complete at exactly the previous revision. If it is already at the resulting revision, there is nothing to apply. In every other case request the relevant snapshot. Do not overwrite newer local data with an older response, including a replayed mutation result. Failed or aborted requests never update revisions.
-- Order creation, editing and cancellation require connectivity. Keep an interrupted order form only in memory and explicitly retry uncertain requests with the same mutation UUID. Do not automatically retry an uncertain customer creation since it has no request UUID.
+`src/lib/sync/mutations.ts` accepts backend results and updates only the affected dataset. An atomic transaction applies complete deltas only from the exact previous revision. Replayed results at or below the committed revision are ignored. Otherwise, save a stale revision floor and recover from the latest snapshot.
 
-## Multiple tabs and logout
+- Order creation, edits, cancellation and reconciliation can update stock or remove inactive products. An active product missing locally requires a snapshot. No-change billing and notes results keep the cache unchanged. The existing order submission wrapper forwards successful results.
+- Image deltas update an existing product path. Excel import counts require a snapshot when the inventory revision advances.
+- Customer creation, editing and reactivation insert or update the active record. Deactivation removes the cached record. The revision pair sits beside the response's customer data.
+- A committed delta clears the old snapshot ETag. Cache errors never turn a committed backend order into a failed submission. Stock updates come only from successful live API responses. Order writes remain online only and have no mutation queue.
 
-Place the revision check and row changes in the same Dexie write transaction, including the metadata store, so tabs cannot install partial or out-of-order updates. Scope requests to an authenticated cache epoch. On logout, coordinate tabs with BroadcastChannel or an equivalent browser signal, invalidate the epoch, abort requests, remove cached inventory and customers, and clear authentication-related state. Perform the epoch check inside every cache write transaction so a late response from a previous session cannot repopulate cleared data. Gate all cache reads on the current authenticated account and epoch, including when a suspended tab wakes up. Use TanStack Query account scoping and clear its affected entries on logout.
+## Logout and local reads
 
-## Request strategy and size
+Logout and confirmed invalidation abort sync, reset state, clear the authenticated TanStack Query cache and remove IndexedDB records for the relevant cache scope. Same-origin storage events handle sign-out and account changes. Transactions check ownership and epoch before committing. Local repository functions check verified identity, ownership and metadata before using ID lookups or case-insensitive prefix indexes. Company-scoped product searches use the compound index. Local search never calls the backend.
 
-| Endpoint | PostgreSQL reads including authentication | Transaction control on Neon |
-|---|---:|---|
-| Inventory version, customer version or combined version | 2 | None |
-| Inventory snapshot, 200 | 4 | BEGIN and COMMIT |
-| Customer snapshot, 200 | 3 | BEGIN and COMMIT |
-| Either snapshot, 304 | 2 | BEGIN and COMMIT |
+## Observed request counts and size
 
-The combined endpoint uses one cross-join of the two singleton rows plus the standard session lookup. The inventory snapshot uses bulk company and product reads. The customer snapshot uses one active-customer read. Authenticated snapshots use private, no-store responses and bodyless 304s.
+The Edge browser suite used the actual Express API with an isolated PGlite database. Auth requests are separate from these synchronization counts.
 
-Measured uncompressed JSON envelopes in disposable PostgreSQL were 68,378 bytes for the real workbook's 10 companies and 323 products, and 19,977 bytes for 100 synthetic active customers. Each snapshot is capped at 4,000,000 bytes below Vercel's 4.5 MB buffered response limit. If growth reaches the cap, add cursor pages tied to one revision and atomically replace the cache after all pages arrive.
+| Operation | Sync API requests |
+|---|---:|
+| First sync with no cache | 3 (one version, two snapshots) |
+| Reopen or reconnect with matching cache | 1 (version only) |
+| One dataset changed | 2 (version and changed snapshot) |
+| Both datasets changed | 3 (version and both snapshots) |
+| Indexed local lookup or search | 0 |
+| Two tabs refreshing one changed dataset concurrently with Web Locks | 3 total (two versions and one snapshot) |
 
-Use locally cached company, product and customer data for browsing, filters, search and product details where available. Use the dashboard endpoint with TanStack Query. Order and billing mutations use the API. Check cache freshness at the lifecycle events above without continuous polling.
+The initial test cache contained one company, two active products, one active customer and three metadata rows. It measured 1,440 bytes when serialized as JSON, and Edge estimated 73,728 bytes of IndexedDB storage for the test origin, including database overhead. These are fixture measurements. The backend snapshots remain capped at 4,000,000 bytes each.
 
-[Vercel Function limits](https://vercel.com/docs/functions/limitations)
+## Product browsing
 
+The Products screen observes inventory metadata commits with Dexie liveQuery and then reads company options and matching products together under the verified cache owner. Product and company substring searches scan locally, narrowing by the companyId index when a company is selected. Other repository functions continue to provide indexed prefix matching. Product image changes reuse the existing delta or snapshot fallback. Logout clears the same existing IndexedDB.
+
+## Customer browsing
+
+The active Customers screen and reusable selector observe customer metadata and use scoped local searches. A customer mutation updates the customer dataset only. Inactive rows are retrieved through the paginated API when requested. The details endpoint supplies fields absent from the compact snapshot.
+
+## Confirmed order changes
+
+The order editor does not write draft quantities or reserve local stock. Create, edit, cancel and audited reconciliation responses feed the existing inventory delta handler. It advances the inventory revision only when the response can be applied to that dataset's previous revision. Dashboard and order queries are updated separately. Order operations never persist a retry queue.
+
+## Billing and history data
+
+Order lists, details and transition history use in-memory TanStack Query state. They clear with authentication on logout. Billing status and acknowledgement do not advance inventory revisions or request inventory snapshots. Actual edits and cancellations still use the existing stock delta path.
+
+## Confirmed stock imports
+
+Preview does not write inventory or cache state. Confirmed imports feed the revision-aware inventory recovery path. A changed revision fetches the authoritative inventory snapshot. An unchanged revision can reuse a valid snapshot. The import result remains visible if cache sync fails. Order drafts retain quantities and expected prices while reacting to changes in the active cache.
+
+## PWA lifecycle
+
+Service worker activation replaces the public shell cache independently of Dexie. Keep the account scope, dataset revisions and catalog rows across app updates. Recheck versions using the existing online synchronization flow. Logout clears account state across tabs while the public shell remains cached.
+
+## Integration verification
+
+The isolated two-user workflow verifies post-import cache installation, customer visibility after login, authoritative stock changes after orders, and account cache teardown on sign-out.

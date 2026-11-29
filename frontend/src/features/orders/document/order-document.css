@@ -1,0 +1,54 @@
+.document-route { max-width: 52rem; margin-inline: auto; }
+.document-screen-controls { margin-bottom: 1rem; }
+.document-screen-controls p { margin-top: 0.45rem; }
+.document-toolbar { display: flex; flex-wrap: wrap; gap: 0.55rem; }
+.document-back, .document-print { display: inline-flex; align-items: center; gap: 0.4rem; }
+.document-print { background: #1468c6; border-color: #1468c6; color: #fff; }
+.order-document {
+  background: #fff; color: #161616; border: 1px solid #ddd; border-radius: 0.4rem;
+  font: 0.875rem/1.4 Arial, sans-serif; padding: clamp(0.7rem, 3vw, 1.35rem); overflow-wrap: anywhere;
+}
+.print-document-header { text-align: center; text-transform: uppercase; padding-bottom: 1.15rem; border-bottom: 2px solid #222; }
+.print-document-header h1 { font-size: 1.18rem; font-weight: 700; }
+.print-document-header p { font-size: 0.8rem; margin-top: 0.25rem; }
+.print-document-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem 0.9rem; margin-block: 1rem; }
+.print-document-meta dt { color: #4a4a4a; font-size: 0.78rem; }
+.print-document-meta dd { margin-top: 0.15rem; white-space: pre-line; }
+.print-cancelled, .print-reconciliation { border: 1px solid currentColor; padding: 0.45rem; margin-block: 0.7rem; font-weight: 700; }
+.print-cancelled { font-size: 1rem; }
+.print-items { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.print-index { width: 8%; } .print-product { width: 32%; } .print-pack { width: 16%; }
+.print-qty { width: 9%; } .print-unit { width: 16%; } .print-amount { width: 19%; }
+.print-items :is(th, td) { text-align: start; padding: 0.5rem 0.25rem; vertical-align: top; }
+.print-items thead { border-bottom: 1px solid #777; }
+.print-items tbody tr { border-bottom: 1px solid #ddd; }
+.print-items tbody th { font-weight: 400; }
+.print-items :is(th, td):nth-child(n+4) { text-align: end; }
+.print-document-totals > p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.55rem; margin-block: 0.8rem; }
+.print-document-totals .print-grand-total { border-top: 1px solid #222; padding-top: 0.9rem; font-size: 1.1rem; }
+.print-document-totals footer { margin-top: 1.75rem; text-align: center; font-size: 0.75rem; }
+
+@media screen and (max-width: 35rem) {
+  .print-items { font-size: 0.73rem; }
+  .print-items :is(th, td) { padding-inline: 0.12rem; }
+}
+
+@page order-document { size: A4 portrait; margin: 13mm; }
+
+@media print {
+  body:has(.document-route) { background: white !important; color: black !important; }
+  body:has(.document-route) :is(.app-shell, .shell-content, .page-container, .document-route, .order-document) {
+    display: block; width: auto; min-height: 0; max-width: none; margin: 0; padding: 0;
+    background: white; color: black; border: 0; border-radius: 0; box-shadow: none; overflow: visible;
+  }
+  body:has(.document-route) .app-shell > :not(.shell-content),
+  body:has(.document-route) .shell-content > :not(.page-container),
+  .document-screen-controls,
+  .document-route:not([data-print-ready="true"]) .order-document { display: none !important; }
+  .order-document { page: order-document; font-size: 10pt; }
+  .print-document-header, .print-document-meta, .print-document-totals { break-inside: avoid; }
+  .print-items thead { display: table-header-group; }
+  .print-items tr { break-inside: avoid; page-break-inside: avoid; }
+  .print-items :is(th, td) { padding-block: 0.22rem; }
+  .print-document-meta dt { color: black; }
+}

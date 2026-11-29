@@ -99,3 +99,7 @@ Configure CORS through FRONTEND_ORIGIN. Keep JWT and database secrets on the bac
 [Express on Vercel](https://vercel.com/docs/frameworks/backend/express) | [Function limits](https://vercel.com/docs/functions/limitations) | [Neon serverless driver](https://neon.com/docs/serverless/serverless-driver)
 
 From backend/, run npm ci and npm run dev. For the compiled server, run npm run build followed by npm start. Optionally copy .env.example to .env for local overrides. Run npm run typecheck and npm test. GET /api/v1/health reports process liveness and needs no database connection. Database access requires DATABASE_URL. Verify the health route on an approved Vercel preview before release.
+
+## Phase 25 verification
+
+The compiled Express application and local production-mode startup were verified on loopback. A production-mode Express smoke test used temporary Neon for migrations, pooled authentication and a two-user stock race. The deployed Vercel runtime still requires verification. See [Integration test report](INTEGRATION_TEST_REPORT.md).

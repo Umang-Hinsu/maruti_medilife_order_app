@@ -118,7 +118,7 @@ it('reports possible duplicates and allows legitimate shared names or mobile num
 
 it('soft-deletes and restores without changing historical orders or inventory revision', async () => {
   const [order] = await db.insert(schema.orders).values({
-    customerId, createdBy: userId, status: 'fixture-order', idempotencyKey: 'fixture-order',
+    customerId, createdBy: userId, status: 'PENDING_BILLING', idempotencyKey: 'fixture-order',
   }).returning();
   const priorRevision = await db.select().from(schema.inventoryState);
   await patch('/' + customerId, { name: 'Updated Medical', city: ' Pune ' }).expect(200);
@@ -141,3 +141,22 @@ it('soft-deletes and restores without changing historical orders or inventory re
   expect(await db.select().from(schema.inventoryState)).toEqual(priorRevision);
 });
 
+it('preserves changes to separate fields when two users patch one customer concurrently', async () => {
+  const password = 'fixture second password';
+  await db.insert(schema.users).values({ username: 'fixture-second', passwordHash: await bcrypt.hash(password, 4) });
+  const other = await request(app).post('/api/v1/auth/login').set('Origin', origin).set('X-CSRF-Protection', '1')
+    .send({ username: 'fixture-second', password }).expect(200);
+  const customer = await post({ name: 'Concurrent Customer' }).expect(201);
+  const suffix = '/' + customer.body.data.id;
+  const [city, address] = await Promise.all([
+    patch(suffix, { city: 'Surat' }).expect(200),
+    request(app).patch(path + suffix).set('Authorization', `Bearer ${other.body.data.accessToken}`)
+      .send({ address: 'Fixture address' }).expect(200),
+  ]);
+  const revisions = [city.body, address.body].sort((left, right) =>
+    Number(BigInt(left.customerRevision) - BigInt(right.customerRevision)));
+  expect(revisions[1].previousCustomerRevision).toBe(revisions[0].customerRevision);
+  await get(suffix).expect(200).expect(({ body }) => {
+    expect(body.data).toMatchObject({ city: 'Surat', address: 'Fixture address' });
+  });
+});

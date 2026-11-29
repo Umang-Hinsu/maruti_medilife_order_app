@@ -1,0 +1,31 @@
+.app-shell:has(.import-page) .shell-content { display: flex; flex-direction: column; }
+.app-shell:has(.import-page) .cache-sync { order: 1; }
+.import-page, .import-layout { display: grid; gap: 1rem; align-items: start; }
+.import-panel { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 0.65rem; background: white; }
+.import-panel :is(h2,h3), .import-dialog h2 { font-weight: 700; }
+.import-layout ol { list-style: decimal; padding-inline-start: 1.25rem; margin-top: 0.5rem; }
+.import-layout ol li { margin-block: 0.35rem; }
+.import-drop { display: grid; justify-items: center; gap: 0.75rem; padding: clamp(1rem, 5vw, 2.25rem); text-align: center;
+  border: 1px dashed #92b8e4; background: #f2f8fe; border-radius: 0.65rem; }
+.import-drop svg { color: #126bcf; }
+.import-primary { background: #1468c6; border-color: #1468c6; color: white; }
+.import-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; margin-top: 0.75rem; }
+.import-selected { display: flex; gap: 0.55rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; }
+.import-selected svg { flex: none; }
+.import-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0.6rem; margin-block: 0.75rem; }
+.import-counts > div, .import-changes > details { border: 1px solid var(--line); border-radius: 0.5rem; background: #f6faff; padding: 0.6rem; }
+.import-counts dd { font-weight: 700; font-size: 1.15rem; }
+.import-changes summary { cursor: pointer; min-height: 44px; }
+.import-changes summary strong { margin-inline-start: 0.35rem; }
+.import-changes li { border-top: 1px solid var(--line); padding-block: 0.4rem; }
+.import-changes :is(small, li span) { display: block; }
+.import-note, .import-issues { background: #fff3db; color: #684206; border-radius: 0.45rem; padding: 0.6rem; margin-block: 0.65rem; }
+.import-history > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding: 0.65rem 0; border-bottom: 1px solid var(--line); }
+.import-history-trigger { justify-self: start; }
+.import-detail { flex-basis: 100%; overflow-wrap: anywhere; }
+.import-dialog { width: min(34rem, calc(100% - 2rem)); }
+.import-acknowledge { display: flex; align-items: flex-start; gap: 0.6rem; padding-block: 0.5rem; }
+.import-acknowledge input { margin-top: 0.3rem; }
+@media (min-width: 64rem) {
+  .import-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}

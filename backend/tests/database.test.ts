@@ -34,7 +34,7 @@ beforeAll(async () => {
       reportedClosing: 1 },
   ]).returning();
   const [order] = await db.insert(orders).values({
-    customerId: customer.id, createdBy: user.id, status: 'fixture-status', idempotencyKey: 'fixture-order',
+    customerId: customer.id, createdBy: user.id, status: 'PENDING_BILLING', idempotencyKey: 'fixture-order',
   }).returning();
   const [item] = await db.insert(orderItems).values({
     orderId: order.id, productId: product.id, quantity: 1, productNameSnapshot: product.name,
@@ -76,6 +76,12 @@ describe('PostgreSQL migration', () => {
     await expectSqlState(db.update(products).set({ reportedClosing: -1 }).where(eq(products.id, productId)), '23514');
     await expectSqlState(db.update(products).set({ mrp: 'NaN' }).where(eq(products.id, productId)), '23514');
     await expectSqlState(db.update(orderItems).set({ quantity: 0 }).where(eq(orderItems.id, orderItemId)), '23514');
+  });
+
+  it('rejects an unrecognized order status at the database boundary', async () => {
+    await expectSqlState(db.update(orders).set({ status: 'INVALID' }).where(eq(orders.id, orderId)), '23514');
+    expect((await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)))[0]?.status)
+      .toBe('PENDING_BILLING');
   });
 
   it('requires valid foreign keys and rejects destructive deletes of historical references', async () => {

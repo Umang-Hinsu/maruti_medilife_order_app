@@ -1,0 +1,39 @@
+.app-shell:has(.customers-page) .shell-content { display: flex; flex-direction: column; }
+.app-shell:has(.customers-page) .cache-sync { order: 1; }
+.customer-toolbar, .customer-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.customer-toolbar { margin-block: 1rem; }
+.customer-toolbar .control { border-color: #b6cde6; }
+.customer-search { position: relative; flex: 1 1 17rem; min-width: 0; }
+.customer-search svg { position: absolute; inset: 0.85rem auto auto 0.75rem; color: #4b6686; pointer-events: none; }
+.customer-search input { padding-inline-start: 2.35rem; background: white; border-color: #b6cde6; }
+.customer-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; background: #1468c6; color: white; }
+.customer-list { background: white; }
+.customer-list > li { padding: 0.65rem 0; border-bottom: 1px solid var(--line); }
+.customer-row-title { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; min-height: 44px; width: 100%; text-align: start; }
+.customer-row-title small { display: block; color: #4b6686; }
+.customer-list .customer-actions { justify-content: end; margin-top: 0.35rem; }
+.customer-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: #075eba; background: #edf5fe; }
+.customer-table { display: none; }
+.customer-warning { background: #fff3d8; color: #684206; padding: 0.65rem; margin-block: 0.65rem; border-radius: 0.4rem; }
+.customer-warning button { text-decoration: underline; min-height: 44px; }
+.customer-dialog { width: min(38rem, calc(100% - 2rem)); overflow-wrap: anywhere; }
+.customer-form, .customer-detail { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
+.customer-detail dt { font-weight: 650; }
+.customer-dialog .form-input { border-color: #b6cde6; }
+.customer-selector { display: grid; gap: 0.55rem; min-width: 0; }
+@media (width < 64rem) {
+  .customer-search { flex-basis: 100%; }
+  .customer-toolbar .customer-add-desktop { display: none; }
+  .customer-add-mobile { width: 100%; margin-top: 0.75rem; }
+}
+@media (min-width: 64rem) {
+  .customer-list, .customer-add-mobile { display: none; }
+  .customer-table { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 0.65rem; background: white; font-size: 0.9rem; }
+  .customer-table :is(th, td) { text-align: start; padding: 0.6rem; border-bottom: 1px solid var(--line); }
+  .customer-table thead { background: #edf5fe; }
+  .customer-table th:last-child { width: 13rem; }
+  .customer-name { min-height: 44px; text-align: start; text-decoration: underline; }
+  .customer-active { color: #17664b; background: #e3f7ee; border-radius: 1rem; padding: 0.2rem 0.55rem; }
+  .customer-form, .customer-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .customer-form > :is(.dialog-actions, [role="alert"]) { grid-column: 1 / -1; }
+}

@@ -66,3 +66,6 @@ Review the SQL and verify the intended branch, endpoint and database in Neon bef
 
 External invoice generation, discounts and tax remain open. The application records billing status and uses saved MRP snapshots for structured order documents.
 
+## Phase 25 order status constraint
+
+Migration `0007_order_status_integrity.sql` restricts `orders.status` to `PENDING_BILLING`, `BILLED`, and `CANCELLED`. Verify stored statuses before migration. PGlite runs validate the constraint, and the migration sequence also passed on temporary Neon.

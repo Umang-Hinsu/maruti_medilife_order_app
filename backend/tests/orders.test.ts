@@ -379,6 +379,7 @@ it('marks an order billed, reopens it, and preserves references without touching
     businessName: 'Maruti Medilife', documentType: 'ORDER_DOCUMENT', officialTaxInvoice: false,
     orderDate: created.body.data.order.createdAt, orderNumber: created.body.data.order.orderNumber,
     externalBillNumber: 'PC-042', status: 'BILLED', customer: { name: customer.name },
+    orderRevision: 4, billingReconciliationRequired: false,
     items: [{ productName: a.name, companyName: 'Billing Company', packing: a.packing, quantity: 3, mrp: '0.10', lineTotal: '0.30' }],
     totalQuantity: '3', totalAmount: '0.30',
   });

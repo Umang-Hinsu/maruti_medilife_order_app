@@ -1,4 +1,4 @@
-﻿# Maruti Medilife — Excel import
+# Maruti Medilife — Excel import
 
 ## Verified source
 
@@ -31,3 +31,13 @@ Synthetic fixtures cover legacy BIFF and OOXML, validation, authenticated upload
 
 [SheetJS CE installation](https://docs.sheetjs.com/docs/getting-started/installation/nodejs/) | [Vercel Function limits](https://vercel.com/docs/functions/limitations)
 
+
+## Phase 22 interface
+
+Choose an .xls or .xlsx PharmaCare export. The backend decides whether the bytes contain the supported BIFF or OOXML structure. The preview shows authoritative samples and warnings. File replacement or a stale revision invalidates the preview. Confirm explicitly after reconciling pending orders and verify the returned import ID and revision. An uncertain confirmation can be retried with its original file and UUID. Once the server confirms success, local cache sync can be retried separately.
+
+The original private ProductLedger.XLS was absent in this workspace. The earlier documented export measured 23,247 bytes. The isolated browser flow used a 4,096-byte synthetic BIFF workbook. The local server received a 4,299-byte preview body and a 4,713-byte confirmation body including multipart overhead. Set MARUTI_LIVE_IMPORT=1 and run npm run test --prefix frontend -- stock-import.spec.ts to exercise the real confirmation with a fresh disposable database.
+
+## Integration verification
+
+Phase 25 validation parsed the approved workbook in memory. Browser confirmations use synthetic snapshots against an isolated database. Reported measurements are in [Integration test report](INTEGRATION_TEST_REPORT.md).

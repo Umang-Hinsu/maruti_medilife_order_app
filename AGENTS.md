@@ -68,3 +68,39 @@ Create REQUIREMENTS.md, ARCHITECTURE.md, DATABASE.md, EXCEL_IMPORT.md, BACKEND.m
 - Keep separate persistent inventory and customer revisions. Verify cache freshness with the combined version endpoint and download only missing or changed snapshots.
 - Keep snapshot installs and delta revision checks atomic in IndexedDB. Discard older responses and clear account-scoped caches and auth state across tabs on logout.
 - Use IndexedDB for inventory and customers. Online order and billing operations always use the API.
+
+## Frontend stage
+
+- Printable order documents and PWA installation are implemented. Phase 25 verifies the integrated system with isolated data. See docs/INTEGRATION_TEST_REPORT.md and docs/PRODUCTION_READINESS.md.
+- Use the implemented backend API as the integration reference. Run the frontend against the local backend before deploying either Vercel project.
+- Apply approved Figma designs and icons when available. Keep unfinished feature routes minimal. See docs/FRONTEND.md and docs/PWA.md.
+
+
+## UI Design References
+
+All approved UI design references are located in docs/design/.
+
+- Mobile screen references: docs/design/mobile/
+- Desktop screen references: docs/design/desktop/
+- Branding and assets: docs/design/assets/
+- Design specifications: docs/design/DESIGN.md
+
+Before implementing or modifying any frontend screen, inspect the corresponding design reference.
+
+Follow the reference images for colors, backgrounds, typography, spacing, icons, navigation, component placement and responsive behavior.
+
+Do not use generic black-background layouts or plain text placeholders for completed screens.
+
+Do not introduce a different visual theme without approval.
+
+Use shared design tokens and reusable components to maintain visual consistency.
+
+Preserve existing authentication, API integration, IndexedDB synchronization and business logic when redesigning the frontend.
+
+If a design reference is missing or unclear, report it instead of inventing a replacement design.
+
+## PWA rules
+
+- Preserve the approved app icon source. Regenerate derivatives with `npm run generate:icons` from `frontend/`.
+- Precache the public shell only. Keep service worker caches free of authenticated API responses, documents and uploads. Never queue offline mutations.
+- Keep update activation user-initiated while the app is open. Protect dirty forms and unresolved writes. Preserve IndexedDB on update and retain the existing cross-tab logout policy.

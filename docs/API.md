@@ -103,7 +103,7 @@ List history by `?page=1&limit=20` (limit up to 100). Results are newest first a
 - PATCH /orders/:id/status accepts `targetStatus` (BILLED or PENDING_BILLING), UUID `mutationRequestId`, integer `expectedOrderRevision` and optional `reason`. For BILLED, it also accepts optional `externalBillNumber` and `billingNotes`. Billed marks record the authenticated actor and timestamp. Reopening retains the last known reference on the order. A later billed mark records its own metadata while prior references remain in status history. A same-status change, stale revision or attempt to reopen a cancelled order returns 409. Cancel through the cancellation endpoint.
 - POST /orders/:id/billing-reconciliation/acknowledge accepts `mutationRequestId`, `expectedOrderRevision` and a required `reason`. It records the actor and reason in the mutation audit and clears a set reconciliation flag. It is available for cancelled orders with the flag set. Responses use the order mutation envelope. Billing and acknowledgement responses have an unchanged inventory revision and empty `affectedProducts`.
 - GET /orders/:id/status-history accepts `page` and `limit` with the same defaults as order history. It returns newest transitions first with `previousStatus`, `newStatus`, `changedBy` (UUID and username), `changedAt`, `reason`, `billingReference` and `orderRevision`. Cancellation is recorded here too.
-- GET /orders/:id/invoice returns `businessName`, `documentType: "ORDER_DOCUMENT"`, `officialTaxInvoice: false`, `orderNumber`, `orderDate`, historical `customer`, `items` with product and company names, packing, quantity, snapshot MRP and line total, `totalQuantity`, `totalAmount`, `status` and optional external bill reference. It uses saved order values for the current order revision, with no tax calculation.
+- GET /orders/:id/invoice returns `businessName`, `documentType: "ORDER_DOCUMENT"`, `officialTaxInvoice: false`, `orderNumber`, `orderDate`, historical `customer`, `items` with product and company names, packing, quantity, snapshot MRP and line total, `totalQuantity`, `totalAmount`, `status` and optional external bill reference. It also returns orderRevision and billingReconciliationRequired from the same read-only order snapshot. It uses saved order values, with no tax calculation.
 
 ## Dashboard summary
 
@@ -127,3 +127,7 @@ Optional `from` and `to` accept YYYY-MM-DD calendar dates in Asia/Kolkata. The r
 - Production uses a Secure, HttpOnly, Partitioned `__Host-maruti-refresh` cookie with `SameSite=None`; local HTTP uses a separate HttpOnly Lax cookie. Verify cross-origin cookie behavior in the intended production domains and browsers.
 
 Health, authentication, stock imports, catalog synchronization, customers, online orders, billing status and dashboard summary are implemented.
+
+## Persisted order status
+
+Order status values are enforced by API validation and PostgreSQL migration 0007. The supported values are `PENDING_BILLING`, `BILLED`, and `CANCELLED`.

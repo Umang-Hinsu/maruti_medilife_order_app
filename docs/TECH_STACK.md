@@ -1,6 +1,6 @@
 # Maruti Medilife — Technology Stack
 
-Status: proposed baseline; PostgreSQL on Neon is confirmed. Other selections are recommended defaults.
+Status: implemented application stack. Temporary Neon smoke testing passed. Vercel preview verification remains pending.
 
 ## Goal
 Installable responsive PWA for a small pharmaceutical distributor (up to two users). Import the daily PharmaCare stock export, browse products, take orders, track billing status and synchronize stock. No public registration.
@@ -51,3 +51,7 @@ Use Node.js 22 and Drizzle with the WebSocket Pool from @neondatabase/serverless
 Configure CORS through FRONTEND_ORIGIN. Keep JWT and database secrets on the backend and store authentication state in PostgreSQL. Avoid persistent files, in-memory sessions, permanent workers and setInterval. Parse ProductLedger.XLS from a bounded in-memory buffer below Vercel's default 4.5 MB payload limit, allowing for multipart overhead. Use bulk SQL operations and IndexedDB catalog synchronization to limit database and API calls. Keep function execution time low.
 
 [Express on Vercel](https://vercel.com/docs/frameworks/backend/express) | [Function limits](https://vercel.com/docs/functions/limitations) | [Neon serverless driver](https://neon.com/docs/serverless/serverless-driver)
+
+## Phase 13 frontend stack
+
+The frontend uses React Router, TanStack Query, Zustand, Dexie, Axios, Tailwind CSS, Zod, Lucide React and the Vite PWA plugin. React Hook Form powers the implemented application forms. Node.js 22.13+ in the 22.x line, npm, TypeScript strict mode and ESLint support local development. See FRONTEND.md for commands. Deployment of both applications is postponed.

@@ -80,6 +80,7 @@ export function createOrderRouter(auth: AuthService, store: OrderStore) {
       })),
       totalQuantity: order.totalQuantity, totalAmount: order.totalAmount,
       status: order.status, externalBillNumber: order.externalBillNumber,
+      orderRevision: order.revision, billingReconciliationRequired: order.billingReconciliationRequired,
     } });
   });
 

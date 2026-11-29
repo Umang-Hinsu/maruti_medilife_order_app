@@ -1,5 +1,6 @@
 node_modules/
 dist/
+docs/
 coverage/
 .vercel/
 .env
@@ -7,3 +8,13 @@ coverage/
 !.env.example
 *.[xX][lL][sS]
 *.tsbuildinfo
+.md
+# Track Phase 13 documentation while preserving the ignore for other new docs.
+!/docs/
+/docs/*
+!/docs/FRONTEND.md
+!/docs/PWA.md
+!/docs/FRONTEND_AUTH.md
+!/docs/DEPLOYMENT.md
+!/docs/INTEGRATION_TEST_REPORT.md
+!/docs/PRODUCTION_READINESS.md

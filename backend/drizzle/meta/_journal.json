@@ -50,6 +50,13 @@
       "when": 1795864203207,
       "tag": "0006_customer_sync_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795955392069,
+      "tag": "0007_order_status_integrity",
+      "breakpoints": true
     }
   ]
 }

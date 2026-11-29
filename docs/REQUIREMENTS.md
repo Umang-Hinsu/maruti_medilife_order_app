@@ -84,3 +84,51 @@ Customers are medical stores or other businesses. All authenticated users may ma
 
 ## 11. Next stage
 Review Phase 11 cache synchronization before approving frontend work.
+
+## Frontend authentication
+
+The responsive sign-in form uses username and password for manually provisioned users. It supports password visibility, keyboard submission, field validation and generic invalid-credentials feedback. Routes require a verified session. Temporary connectivity failures remain retryable, and local sign-out prevents automatic restore even when server revocation cannot be confirmed. Both users have equal access.
+
+## Responsive navigation
+
+Authenticated mobile and desktop users can reach all existing business routes and sign out through the account menu. The current shell switches to the desktop sidebar at 64rem. Placeholder content provides the three dashboard summary labels only. Final layout and navigation styling require the approved Figma references.
+
+## Local inventory and customer cache
+
+Verified users can browse valid cached inventory and customer records during connection interruptions. Inventory and customer revisions are independent. The application indicates stale or unavailable data and supports retry. All orders and billing operations continue to require the live API.
+
+## Live dashboard scope
+
+The default view shows all-time Total Bills, Pending Billing and Billed from the summary API. Mobile shows only these three statistics. Desktop adds links to Customers, New order, Stock and Order History from the screenshot. Order History is a navigation link. The dashboard shows no recent order records. Date filters and static example values from the screenshots are outside the implemented view.
+
+## Products and companies
+
+The Products screen uses active inventory from the verified user's cache. Company options are dynamic. Search and company selection run locally. Stock, packing and MRP are read-only, and zero quantities remain visible. Authenticated users can update a product's relative image path online. ProductLedger.XLS remains the only external inventory source.
+
+## Customer management
+
+The customer screen supports manual creation, edits, soft deactivation and restoration. Name is required. Contact person, mobile number, address, city and GSTIN are optional. Active customer browsing and selection use the authenticated cache. Duplicate warnings come from the backend after save. Historical orders retain their customer snapshots.
+
+## Order entry and editing
+
+Orders require live confirmation. Active products and customers come from the authenticated local cache. Pending and billed orders can be edited. Cancelled orders remain available as historical records. Historical MRP and customer snapshots are preserved. A cross-import stock reduction can require an explicit, audited restoration decision. An uncertain request can be retried in memory with the same mutation ID and payload.
+
+## Billing and order history
+
+History is paginated and uses recorded customer and product snapshots. Billing records external PharmaCare work and does not adjust stock. Billed orders may be reopened for billing. Confirmed external corrections can be acknowledged with a reason, including on flagged cancelled orders. Billing never creates a tax invoice, and all mutations use the live API.
+
+## Stock import interface
+
+Import uses an online read-only preview followed by explicit confirmation of the complete PharmaCare export and owner reconciliation. Confirmation replaces stock with exported closing values and updates MRP. Missing records are soft-deactivated and returning identities are reactivated. Historical orders, status and existing image paths are preserved.
+
+## Order documents
+
+Authenticated users can preview and print confirmed orders from historical backend snapshots. Documents identify Pending Billing, Billed or Cancelled and show external billing reconciliation where relevant. Printing is read-only. The order document is separate from the official PharmaCare tax invoice.
+
+## PWA installation and updates
+
+Support standalone installation with the approved Maruti Medilife icon on compatible Android, iOS and desktop browsers. Offer a user-initiated app update only after drafts and unresolved operations are cleared. The public offline shell retains the same authentication and live-write requirements as the online app.
+
+## Release verification
+
+Run isolated two-user integration and confirm the hosted database, authentication and commercial deployment configuration before release. See [Integration test report](INTEGRATION_TEST_REPORT.md).

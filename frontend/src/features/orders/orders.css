@@ -1,0 +1,39 @@
+.app-shell:has(.order-page) .shell-content { display: flex; flex-direction: column; }
+.app-shell:has(.order-page) .cache-sync { order: 1; }
+.order-page { display: grid; gap: 0.85rem; }
+.order-page h2 { font-weight: 700; }
+.order-grid { display: grid; gap: 0.85rem; align-items: start; }
+.order-panel { min-width: 0; padding: 0.9rem; border: 1px solid var(--line); border-radius: 0.65rem; background: white; }
+.order-panel > fieldset, .order-record, .order-restoration { min-width: 0; display: grid; gap: 0.7rem; }
+.order-panel .form-input, .order-filters .form-input { border-color: #b6cde6; }
+.order-page .customer-selector { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; min-width: 0; }
+.order-page .customer-selector > :is(label, p) { grid-column: 1 / -1; }
+.order-filters { display: grid; gap: 0.55rem; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.order-filters label { min-width: 0; }
+.order-filters svg { display: inline-block; vertical-align: text-bottom; }
+.order-products, .order-lines { min-width: 0; }
+.order-products { max-height: min(42dvh, 24rem); overflow-y: auto; }
+.order-products li, .order-lines li { padding-block: 0.75rem; border-bottom: 1px solid var(--line); }
+.order-products li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; }
+.order-products p, .order-lines p { color: #4b6686; }
+.order-page .product-image { display: grid; place-items: center; width: 2.9rem; aspect-ratio: 1; overflow: hidden; border-radius: 0.4rem; background: #edf4fb; }
+.order-page .product-image img { width: 100%; height: 100%; object-fit: contain; }
+.order-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin-block: 0.4rem; }
+.order-actions .control { min-width: 44px; }
+.order-quantity { width: 6rem; }
+.order-primary { display: inline-flex; align-items: center; justify-content: center; color: white; background: #1468c6; border-color: #1468c6; text-decoration: none; }
+.order-panel > .order-primary { margin-block: 0.6rem; width: 100%; }
+.order-total { display: flex; justify-content: space-between; gap: 0.65rem; margin-top: 0.4rem; }
+.order-line-amount { float: inline-end; margin-inline-start: 0.6rem; }
+.order-warning { padding: 0.6rem; border-radius: 0.4rem; background: #fff3d8; color: #684206; }
+.order-status { display: inline-block; padding: 0.25rem 0.5rem; border-radius: 1rem; background: #e6f2ff; margin-inline-end: 0.45rem; }
+@media (min-width: 64rem) {
+  .order-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .order-products { max-height: 35rem; overflow: auto; }
+}
+
+.order-status[data-status="PENDING_BILLING"] { background: #fff1d9; color: #864709; }
+.order-status[data-status="BILLED"] { background: #e1f6eb; color: #17664b; }
+.order-status[data-status="CANCELLED"] { background: #eceff3; color: #415369; }
+.billing-form { display: grid; gap: 0.6rem; margin-block: 0.75rem; }
+.order-billing-panel h3 { font-weight: 650; }

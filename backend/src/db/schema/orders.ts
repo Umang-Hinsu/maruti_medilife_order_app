@@ -41,4 +41,5 @@ export const orders = pgTable('orders', {
   check('orders_totals_revision_valid', sql`${table.totalQuantity} >= 0 and ${table.totalAmount} >= 0
     and ${table.totalAmount} <> 'NaN'::numeric and ${table.revision} > 0`),
   check('orders_required_text', sql`btrim(${table.status}) <> '' and btrim(${table.idempotencyKey}) <> ''`),
+  check('orders_status_valid', sql`${table.status} in ('PENDING_BILLING', 'BILLED', 'CANCELLED')`),
 ]);

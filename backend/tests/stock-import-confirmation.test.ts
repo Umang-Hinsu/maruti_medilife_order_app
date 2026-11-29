@@ -104,7 +104,7 @@ it('confirms an empty inventory, preserves historical data, and handles missing 
   await db.update(schema.products).set({ imagePath: 'catalog/retained.png' }).where(eq(schema.products.id, retained.id));
   const [customer] = await db.insert(schema.customers).values({ name: 'Fixture customer' }).returning();
   const [order] = await db.insert(schema.orders).values({
-    customerId: customer.id, createdBy: actorId, status: 'fixture-pending', idempotencyKey: 'fixture-order',
+    customerId: customer.id, createdBy: actorId, status: 'PENDING_BILLING', idempotencyKey: 'fixture-order',
   }).returning();
   const [item] = await db.insert(schema.orderItems).values({
     orderId: order.id, productId: returningProduct.id, quantity: 1, productNameSnapshot: returningProduct.name,
