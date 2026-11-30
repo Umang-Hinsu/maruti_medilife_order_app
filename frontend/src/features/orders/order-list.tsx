@@ -127,7 +127,7 @@ function OrderFilters({ search, customer, from, to, reconciliation, apply, clear
     <label>Customer<select name="customer" className="form-input" defaultValue={customer}>
       <option value="">All customers</option>
       {customer && !rows.some(({ id }) => id === customer) && <option value={customer}>Selected historical customer</option>}
-      {rows.map(({ id, name, city, mobile }) => <option key={id} value={id}>{[name, city, mobile].filter(Boolean).join(' · ')}</option>)}
+      {rows.map(({ id, name, address }) => <option key={id} value={id}>{[name, address].filter(Boolean).join(' · ')}</option>)}
     </select></label>
     <label><CalendarDays size={16} aria-hidden="true" /> From<input name="from" type="date" className="form-input" defaultValue={from} /></label>
     <label>To<input name="to" type="date" className="form-input" defaultValue={to} /></label>

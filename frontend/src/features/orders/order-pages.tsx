@@ -73,8 +73,7 @@ function OrderRecord({ order }: { order: OrderDetail }) {
       <div className="order-panel order-record">
         <p><OrderStatusBadge status={order.status} /> <time dateTime={order.createdAt}>{orderDate(order.createdAt)}</time></p>
         <h2>{order.customerSnapshot?.name ?? 'Customer snapshot unavailable'}</h2>
-        {order.customerSnapshot && <p>{[order.customerSnapshot.contactPerson, order.customerSnapshot.mobile, order.customerSnapshot.address,
-          order.customerSnapshot.city, order.customerSnapshot.gstin].filter(Boolean).join(' · ')}</p>}
+        {order.customerSnapshot?.address && <p>{order.customerSnapshot.address}</p>}
         {order.externalBillNumber && <p>External bill {order.externalBillNumber}</p>}
         {order.billingReconciliationRequired && <p className="order-warning" role="status">External billing reconciliation required in PharmaCare.</p>}
         {order.notes && <p>Order notes: {order.notes}</p>}

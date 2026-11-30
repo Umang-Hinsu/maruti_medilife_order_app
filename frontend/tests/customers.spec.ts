@@ -21,6 +21,11 @@ test('renders warm local customer rows on mobile, tablet and desktop', async ({ 
   await signIn(page);
   await expect(page.getByRole('list', { name: 'Customers' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Fixture Customer' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add customer' }).click();
+  const mobileForm = page.getByRole('dialog');
+  await expect(mobileForm.getByRole('textbox')).toHaveCount(2);
+  await expect(mobileForm.locator('textarea')).toBeVisible();
+  await mobileForm.getByRole('button', { name: 'Cancel' }).click();
   await page.screenshot({ path: info.outputPath('customers-mobile.png') });
   await page.setViewportSize({ width: 768, height: 850 });
   await expect(page.getByRole('list', { name: 'Customers' })).toBeVisible();
@@ -56,8 +61,12 @@ test('validates, creates, edits, deactivates and restores with revision-aware up
   let creates = 0;
   const mutation = () => ({ data: current, previousCustomerRevision: String(revision), customerRevision: String(++revision) });
   await page.route(endpoint, async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ name: fixture.name, address: null });
     creates++;
-    if (creates === 1) return route.fulfill({ status: 500 });
+    if (creates === 1) return route.fulfill({ status: 400, json: { error: {
+      code: 'INVALID_CUSTOMER_INPUT', message: 'Check the customer request fields.',
+      details: [{ field: 'name', message: 'Fixture server validation error.' }],
+    } } });
     await route.fulfill({ json: { ...mutation(), warnings: [{
       code: 'POSSIBLE_DUPLICATE_CUSTOMER', message: 'Match', truncated: false,
       matches: [{ id: fixture.id, active: true, fields: ['name'] }],
@@ -76,8 +85,8 @@ test('validates, creates, edits, deactivates and restores with revision-aware up
       current = { ...current, active: false };
     } else {
       if (++updates === 1) return route.fulfill({ status: 500 });
-      expect(route.request().postDataJSON()).toEqual({ city: 'Navsari' });
-      current = { ...current, city: 'Navsari' };
+      expect(route.request().postDataJSON()).toEqual({ address: 'New delivery address' });
+      current = { ...current, address: 'New delivery address' };
     }
     await route.fulfill({ json: mutation() });
   });
@@ -92,31 +101,35 @@ test('validates, creates, edits, deactivates and restores with revision-aware up
   const dialog = page.getByRole('dialog');
   await page.screenshot({ path: info.outputPath('customer-form.png') });
   await dialog.getByRole('button', { name: 'Save customer' }).click();
-  await expect(dialog.getByText('Business name is required.')).toBeVisible();
-  await dialog.getByLabel('Business name').fill(fixture.name);
-  await dialog.getByLabel('Mobile number').fill('111');
+  await expect(dialog.getByText('Party Name is required.')).toBeVisible();
+  await dialog.getByLabel('Party Name').fill('   ');
   await dialog.getByRole('button', { name: 'Save customer' }).click();
-  await expect(dialog.getByText('Enter a valid Indian mobile number', { exact: false })).toBeVisible();
+  await expect(dialog.getByText('Party Name is required.')).toBeVisible();
+  await dialog.getByLabel('Party Name').fill(fixture.name);
   expect(creates).toBe(0);
-  await dialog.getByLabel('Mobile number').fill('9876543210');
-  await dialog.getByRole('button', { name: 'Save customer' }).click();
-  await expect(dialog.getByText('Your changes are still here.', { exact: false })).toBeVisible();
-  await expect(dialog.getByLabel('Business name')).toHaveValue(fixture.name);
+  await dialog.evaluate((element) => {
+    const form = element.querySelector('form')!;
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await expect(dialog.getByText('Fixture server validation error.')).toBeVisible();
+  expect(creates).toBe(1);
+  await expect(dialog.getByLabel('Party Name')).toHaveValue(fixture.name);
   await dialog.getByRole('button', { name: 'Save customer' }).click();
   await expect(page.getByText('Possible duplicate customer')).toBeVisible();
   await expect(page.getByRole('row', { name: /River Pharmacy/ })).toBeVisible();
-  await page.getByRole('searchbox').fill('98765-43210');
+  await page.getByRole('searchbox').fill('River');
   await expect(page.getByRole('row', { name: /River Pharmacy/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /Fixture Customer/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear search' }).click();
   const row = page.getByRole('row', { name: /River Pharmacy/ });
   await row.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(dialog.getByLabel('Address')).toHaveValue(fixture.address);
-  await dialog.getByLabel('City').fill('Navsari');
+  await dialog.getByLabel('Address').fill('New delivery address');
   await dialog.getByRole('button', { name: 'Save customer' }).click();
-  await expect(dialog.getByText('Could not save the customer.', { exact: false })).toBeVisible();
+  await expect(dialog.getByText('The server could not save the customer.', { exact: false })).toBeVisible();
   await dialog.getByRole('button', { name: 'Save customer' }).click();
-  await expect(row).toContainText('Navsari');
+  await expect(dialog).toBeHidden();
   const deactivate = async () => {
     await row.getByRole('button', { name: 'Deactivate', exact: true }).click();
     await expect(dialog.getByText('Existing orders will remain available.', { exact: false })).toBeVisible();

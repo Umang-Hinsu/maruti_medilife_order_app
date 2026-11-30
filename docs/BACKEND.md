@@ -86,6 +86,8 @@ Configure DATABASE_URL for runtime and provisioning, JWT_SECRET as an independen
 
 From backend/, run `npm run user:create -- <username>` in an interactive terminal. Enter and confirm the password at the hidden prompts. Passwords for new users require at least 12 characters and at most 72 UTF-8 bytes. Usernames are case-sensitive and unique. The CLI serializes provisioning and enforces a two-active-user limit.
 
+To replace an existing user's password, run `npm run user:create -- <username> --reset-password`. The command generates a bcrypt hash and revokes existing refresh sessions in the same transaction. Confirm that `DATABASE_URL` points to the intended database before running either command.
+
 Production refresh cookies are Secure, HttpOnly, host-only and partitioned for cross-site use where supported. Local HTTP development uses a separate Lax cookie. Verify cookie behavior in the intended browsers and Vercel domain setup before release.
 
 ## Vercel Functions

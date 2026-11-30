@@ -52,14 +52,8 @@ export async function synchronizeSnapshot(dataset: Dataset, target: string, scop
       await db.companies.bulkPut(inventory.companies.map(indexName));
       await db.products.bulkPut(inventory.products.map(indexName));
     } else if (customers) {
-      const previous = await db.customers.bulkGet(customers.customers.map(({ id }) => id));
       await db.customers.clear();
-      await db.customers.bulkPut(customers.customers.map((row, index) => {
-        const original = previous[index];
-        return indexName(original && original.updatedAt === row.updatedAt
-          ? { ...original, ...row }
-          : row);
-      }));
+      await db.customers.bulkPut(customers.customers.map(indexName));
     }
 
     await putMetadata({

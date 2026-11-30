@@ -3,7 +3,7 @@ import type { Customer } from '@/features/customers/contracts';
 import type { InventoryRevision } from '@/types/api';
 
 export type OrderStatus = 'PENDING_BILLING' | 'BILLED' | 'CANCELLED';
-type OrderCustomerSnapshot = Pick<Customer, 'name' | 'contactPerson' | 'mobile' | 'address' | 'city' | 'gstin'>;
+type OrderCustomerSnapshot = Pick<Customer, 'name' | 'address'>;
 
 export interface Order extends BillingInformation {
   id: string;

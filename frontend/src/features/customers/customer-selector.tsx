@@ -26,9 +26,9 @@ export function CustomerSelector({ value, onChange, onAdd }: {
       <label>Search customers<input className="form-input" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       <label>Select customer<select className="form-input" value={selected?.id ?? ''} onChange={(event) => onChange(event.target.value)} disabled={!cache?.available}>
         <option value="">Select a customer</option>
-        {selected && cache?.available && !cache.data.some(({ id }) => id === selected.id) && <option value={selected.id}>{selected.name}</option>}
-        {cache?.available && cache.data.map(({ id, name, city, mobile }) =>
-          <option key={id} value={id}>{[name, city, mobile].filter(Boolean).join(' · ')}</option>)}
+        {selected && cache?.available && !cache.data.some(({ id }) => id === selected.id) && <option value={selected.id}>{[selected.name, selected.address].filter(Boolean).join(' \u00b7 ')}</option>}
+        {cache?.available && cache.data.map(({ id, name, address }) =>
+          <option key={id} value={id}>{[name, address].filter(Boolean).join(' · ')}</option>)}
       </select></label>
       {!cache?.available && <p role="status">Customer cache unavailable.</p>}
       {cache?.available && !cache.data.length && <p>No matching customers.</p>}

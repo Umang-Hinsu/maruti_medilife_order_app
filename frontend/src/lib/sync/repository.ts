@@ -57,11 +57,6 @@ export const browseCachedInventory = (requestedCompany: string, search: string) 
 
 export const searchCachedCustomers = (search = '') => read('customers', () => {
   const term = normalizedName(search);
-  const mobile = term.replace(/[ ()-]/g, '');
   const collection = db.customers.orderBy('normalizedName');
-  if (!term) return collection.toArray();
-  return collection.filter((customer) => customer.normalizedName.includes(term)
-    || normalizedName(customer.contactPerson ?? '').includes(term)
-    || normalizedName(customer.city ?? '').includes(term)
-    || (/^\+?\d+$/.test(mobile) && Boolean(customer.mobile?.includes(mobile)))).toArray();
+  return term ? collection.filter((customer) => customer.normalizedName.includes(term)).toArray() : collection.toArray();
 });

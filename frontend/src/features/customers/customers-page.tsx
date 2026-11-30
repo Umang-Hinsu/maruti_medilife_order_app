@@ -15,8 +15,6 @@ import { useCustomers } from './use-customers';
 import './customers.css';
 
 type Selection = { mode: 'add' } | { mode: 'detail' | 'edit'; customer: CustomerSummary };
-const identifiers = (customer: CustomerSummary) => [customer.contactPerson, customer.city, customer.mobile].filter(Boolean);
-
 export function CustomersPage() {
   const [search, setSearch] = useState('');
   const [inactive, setInactive] = useState(false);
@@ -40,6 +38,7 @@ export function CustomersPage() {
   });
   const active = useCustomers();
   const cached = active?.available ? active.data.find(({ id }) => id === summary?.id) : undefined;
+  const address = detail.data ? detail.data.address : cached?.address ?? summary?.address;
   const removed = Boolean(summary?.active && active?.available && !cached);
   const rows = inactive ? archived.data?.data : cache?.available ? cache.data : undefined;
   const syncing = cacheStatus === 'initializing' || cacheStatus === 'syncing';
@@ -89,7 +88,7 @@ export function CustomersPage() {
         <div className="customer-toolbar">
           {!inactive && <label className="customer-search"><Search size={18} aria-hidden="true" />
             <span className="sr-only">Search customers</span>
-            <input className="form-input" type="search" placeholder="Search by name, phone or city…" value={search}
+            <input className="form-input" type="search" placeholder="Search by party name…" value={search}
               onChange={(event) => setSearch(event.target.value)} />
           </label>}
           {!inactive && search && <Button onClick={() => setSearch('')}>Clear search</Button>}
@@ -105,7 +104,7 @@ export function CustomersPage() {
           <strong>Possible duplicate customer</strong>
           <ul>{warning.matches.map((match) => <li key={match.id}>
             <button type="button" onClick={() => details({
-              id: match.id, name: 'Matching customer', active: match.active, mobile: null, city: null, contactPerson: null, updatedAt: '',
+              id: match.id, name: 'Matching customer', active: match.active, address: null, updatedAt: '',
             })}>View {match.active ? 'active' : 'inactive'} match ({match.fields.join(', ')})</button>
           </li>)}</ul>
           {warning.truncated && <p>Additional matches exist.</p>}
@@ -121,15 +120,15 @@ export function CustomersPage() {
           <ul className="customer-list" aria-label="Customers">{rows.map((customer) => <li key={customer.id}>
             <button className="customer-row-title" onClick={() => details(customer)}>
               <span className="customer-icon"><Store size={20} aria-hidden="true" /></span>
-              <span><strong>{customer.name}</strong><small>{identifiers(customer).join(' · ')}</small></span><ChevronRight size={16} aria-hidden="true" />
+              <span><strong>{customer.name}</strong>{customer.address && <small>{customer.address}</small>}</span><ChevronRight size={16} aria-hidden="true" />
             </button>{inactive && actions(customer)}
           </li>)}</ul>
           <table className="customer-table" aria-label="Customers"><thead><tr>
-            <th scope="col">Business name</th><th scope="col">Contact person</th><th scope="col">Mobile</th>
-            <th scope="col">City</th><th scope="col">Status</th><th scope="col">Actions</th>
+            <th scope="col">Party Name</th><th scope="col">Address</th>
+            <th scope="col">Status</th><th scope="col">Actions</th>
           </tr></thead><tbody>{rows.map((customer) => <tr key={customer.id}>
             <th scope="row"><button className="customer-name" onClick={() => details(customer)}>{customer.name}</button></th>
-            <td>{customer.contactPerson ?? '—'}</td><td>{customer.mobile ?? '—'}</td><td>{customer.city ?? '—'}</td>
+            <td>{customer.address}</td>
             <td><span className={customer.active ? 'customer-active' : ''}>{customer.active ? 'Active' : 'Inactive'}</span></td><td>{actions(customer)}</td>
           </tr>)}</tbody></table>
         </>}
@@ -149,14 +148,8 @@ export function CustomersPage() {
             {summary && !detail.data && detail.isFetching && <p role="status">Loading customer details…</p>}
             {summary && detail.isError && <p role="alert">Could not load customer details. {browserOnline && <Button onClick={() => void detail.refetch()}>Retry</Button>}</p>}
             {removed && <p role="status">This customer is no longer in the active list.</p>}
-            {selected.mode === 'detail' && summary && <dl className="customer-detail">
-              {([
-                ['Contact person', detail.data?.contactPerson ?? cached?.contactPerson ?? summary.contactPerson],
-                ['Mobile', detail.data?.mobile ?? cached?.mobile ?? summary.mobile],
-                ['Address', detail.data ? detail.data.address ?? '—' : cached?.address ?? 'Requires connection'],
-                ['City', detail.data?.city ?? cached?.city ?? summary.city],
-                ['GSTIN', detail.data ? detail.data.gstin ?? '—' : cached?.gstin ?? 'Requires connection'],
-              ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}
+            {selected.mode === 'detail' && address && <dl className="customer-detail">
+              <div><dt>Address</dt><dd>{address}</dd></div>
             </dl>}
             {(selected.mode === 'add' || (selected.mode === 'edit' && detail.data?.active && !removed)) ? (
               <CustomerForm key={summary?.id ?? 'new'} customer={selected.mode === 'edit' ? detail.data : undefined}

@@ -9,7 +9,7 @@ PostgreSQL remains authoritative. The frontend uses a versioned Dexie database n
 | customers | Backend UUID | normalizedName. Active compact customer records. |
 | sync_metadata | Dataset or owner key | Owner ID and epoch, separate decimal revisions, ETags, snapshot and local sync times, row counts and minimum required revisions for stale datasets. |
 
-Inventory snapshots expose sellable `stockQuantity`, decimal-text MRP and image paths. They omit reported closing stock and per-product timestamps. Membership in the snapshot represents activity. Customer snapshots omit address and GSTIN. A full customer mutation can supply those details, which are retained across snapshot replacements only while the customer's backend `updatedAt` matches. Future screens can request customer detail when needed. Order history comes from backend snapshots. Product image binaries and credentials are outside the cache.
+Inventory snapshots expose sellable `stockQuantity`, decimal-text MRP and image paths. They omit reported closing stock and per-product timestamps. Membership in the snapshot represents activity. Customer snapshots include Party Name, optional Address and cache metadata. The Dexie upgrade invalidates only the customer snapshot to fetch the revised shape. Order history comes from backend snapshots. Product image binaries and credentials are outside the cache.
 
 ## Lifecycle and requests
 
@@ -53,7 +53,7 @@ The Products screen observes inventory metadata commits with Dexie liveQuery and
 
 ## Customer browsing
 
-The active Customers screen and reusable selector observe customer metadata and use scoped local searches. A customer mutation updates the customer dataset only. Inactive rows are retrieved through the paginated API when requested. The details endpoint supplies fields absent from the compact snapshot.
+The active Customers screen and reusable selector observe customer metadata and use scoped local searches. A customer mutation updates the customer dataset only. Inactive rows are retrieved through the paginated API when requested. The version check and revision-aware customer writes work before the first Excel import.
 
 ## Confirmed order changes
 

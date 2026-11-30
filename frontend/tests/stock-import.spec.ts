@@ -118,8 +118,8 @@ test('two users share imported inventory, customer, order and billing changes th
 
     await page.goto('/customers');
     await page.getByRole('button', { name: 'Add customer', exact: true }).first().click();
-    await page.getByLabel('Business name').fill('Integration Store');
-    await page.getByLabel('Address', { exact: true }).fill('Original integration address');
+    await page.getByLabel('Party Name').fill('Integration Store');
+    await page.getByLabel('Address (optional)', { exact: true }).fill('Original integration address');
     await page.getByRole('button', { name: 'Save customer' }).click();
     await expect(page.getByRole('button', { name: 'Integration Store', exact: true })).toBeVisible();
 
@@ -134,7 +134,7 @@ test('two users share imported inventory, customer, order and billing changes th
       const bytes = (await response.body()).length;
       metrics[label] = { bytes, sql: Number(response.headers()['x-fixture-sql-statements']) };
     }
-    await other.getByRole('combobox', { name: 'Select customer' }).selectOption({ label: 'Integration Store' });
+    await other.getByRole('combobox', { name: 'Select customer' }).selectOption({ label: 'Integration Store \u00b7 Original integration address' });
     await other.getByRole('button', { name: 'Add Available Stock' }).click();
     await secondary.setOffline(true);
     await expect(other.getByRole('button', { name: 'Confirm order' })).toBeDisabled();

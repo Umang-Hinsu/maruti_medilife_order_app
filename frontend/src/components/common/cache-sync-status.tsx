@@ -7,7 +7,7 @@ const messages = {
   syncing: 'Checking for cache updates…',
   current: 'Cached data is up to date.',
   stale: 'Cached stock or customer data may be outdated.',
-  failed: 'Could not load cached data. Try again when connected.',
+  failed: 'Could not sync inventory and customers. Retry cache sync.',
   unavailable: 'Browser cache is unavailable. Check browser storage and retry.',
 };
 

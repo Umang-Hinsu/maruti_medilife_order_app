@@ -14,7 +14,7 @@ const documentSchema = z.object({
   officialTaxInvoice: z.literal(false),
   orderNumber: z.string().min(1),
   orderDate: z.iso.datetime({ offset: true }),
-  customer: z.object({ name: z.string(), contactPerson: text, mobile: text, address: text, city: text, gstin: text }).nullable(),
+  customer: z.object({ name: z.string(), address: text }).nullable(),
   items: z.array(z.object({
     productName: z.string().min(1), companyName: z.string(), packing: z.string(), quantity: z.number().int().positive(),
     mrp: money, lineTotal: money,

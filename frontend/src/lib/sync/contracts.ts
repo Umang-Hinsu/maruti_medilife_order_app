@@ -18,7 +18,7 @@ const product = company.extend({
   imagePath,
 });
 const customer = company.extend({
-  contactPerson: z.string().nullable(), mobile: z.string().nullable(), city: z.string().nullable(),
+  address: z.string().nullable(),
   active: z.boolean(), updatedAt: date,
 });
 
@@ -45,7 +45,7 @@ export const imageDeltaSchema = inventoryRevisions.extend({ id, imagePath });
 export const importDeltaSchema = z.object({ baseRevision: revisionSchema, inventoryRevision: revisionSchema });
 export const customerDeltaSchema = z.object({
   previousCustomerRevision: revisionSchema, customerRevision: revisionSchema,
-  data: customer.extend({ address: z.string().nullable(), gstin: z.string().nullable() }),
+  data: customer,
 });
 
 export const older = (a: string, b: string) => BigInt(a) < BigInt(b);

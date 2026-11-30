@@ -68,10 +68,6 @@ export function OrderDocumentPage() {
 
 function PrintableDocument({ document }: { document: OrderDocument }) {
   const { customer, items } = document;
-  const customerFields = customer ? [
-    ['Contact person', customer.contactPerson], ['Mobile', customer.mobile], ['Address', customer.address],
-    ['City', customer.city], ['GSTIN', customer.gstin],
-  ] : [];
   return <article className="order-document" aria-label="Printable order document">
     <header className="print-document-header">
       <h1>{document.businessName}</h1>
@@ -81,9 +77,9 @@ function PrintableDocument({ document }: { document: OrderDocument }) {
     <dl className="print-document-meta">
       <div><dt>Order number</dt><dd><strong>{document.orderNumber}</strong></dd></div>
       <div><dt>Order date</dt><dd>{dateFormat.format(new Date(document.orderDate))}</dd></div>
-      <div><dt>Customer</dt><dd><strong>{customer?.name || 'Customer snapshot unavailable'}</strong></dd></div>
+      <div><dt>Party Name</dt><dd><strong>{customer?.name || 'Customer snapshot unavailable'}</strong></dd></div>
       <div><dt>Status</dt><dd>{orderStatusLabels[document.status]}</dd></div>
-      {customerFields.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      {customer?.address && <div><dt>Address</dt><dd>{customer.address}</dd></div>}
       {document.externalBillNumber && <div><dt>PharmaCare bill reference</dt><dd>{document.externalBillNumber}</dd></div>}
     </dl>
     {document.billingReconciliationRequired && <p className="print-reconciliation">External billing reconciliation required in PharmaCare.</p>}

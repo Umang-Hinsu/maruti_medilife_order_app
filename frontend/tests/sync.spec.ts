@@ -44,7 +44,7 @@ test('initial sync, reuse and indexed search use the real backend contracts', as
   expect(exposedHeaders).toContain('ETag');
   expect([...calls].sort()).toEqual([...apiPaths].sort());
   const stored = await run(page, 'inspect');
-  expect(stored.version).toBe(2);
+  expect(stored.version).toBe(3);
   expect(stored.products).toHaveLength(2);
   expect(stored.customers).toHaveLength(1);
   expect(stored.metadata).toHaveLength(3);
@@ -53,7 +53,7 @@ test('initial sync, reuse and indexed search use the real backend contracts', as
   const found = await run(page, 'search');
   expect(found.wrongCompany).toMatchObject({ available: true, data: [] });
   expect(found.product).toMatchObject({ available: true, data: { name: 'Zero Stock' } });
-  expect(found.customer).toMatchObject({ available: true, data: { name: 'Fixture Customer' } });
+  expect(found.customer).toMatchObject({ available: true, data: { name: 'Fixture Customer', address: 'Fixture address' } });
   expect(calls).toHaveLength(3);
   console.log(`Initial fixture cache serialized size: ${stored.serializedBytes} bytes, IndexedDB estimate: ${stored.indexedDbBytes ?? "unavailable"}`);
   calls.length = 0;

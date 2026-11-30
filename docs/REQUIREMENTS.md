@@ -27,7 +27,7 @@ Build an installable, responsive PWA for a pharmaceutical distribution business.
 
 ## 5. Orders and billing
 
-Customers are medical stores or other businesses. All authenticated users may manage these records. Each customer has a required business name and optional contact person, mobile, address, city and GSTIN. Duplicate candidates generate warnings. Deactivation keeps the customer and their historical order references, while new order selection uses active customers. Customer records and cache refreshes are independent of Excel imports.
+Customers are medical stores or other businesses. All authenticated users may manage these records. Each customer has a required Party Name and optional Address. Duplicate candidates generate warnings. Deactivation keeps the customer and their historical order references, while new order selection uses active customers. Customer records and cache refreshes are independent of Excel imports.
 - Salesman creates orders while visiting customers at the product level.
 - Enter quantities and review the order before confirmation. The server must validate current stock and prevent negative quantities or overselling.
 - Orders move between pending billing and billed until cancellation. Marking billed confirms external PharmaCare billing. Reopening preserves its audit references. Billing status changes leave stock unchanged.
@@ -107,7 +107,7 @@ The Products screen uses active inventory from the verified user's cache. Compan
 
 ## Customer management
 
-The customer screen supports manual creation, edits, soft deactivation and restoration. Name is required. Contact person, mobile number, address, city and GSTIN are optional. Active customer browsing and selection use the authenticated cache. Duplicate warnings come from the backend after save. Historical orders retain their customer snapshots.
+The customer screen supports manual creation, edits, soft deactivation and restoration. Party Name is required and Address is optional. These are the only inputs. Creation works before the first inventory import. Active customer browsing and selection use the authenticated cache. Duplicate warnings come from the backend after save. Historical orders retain their customer snapshots.
 
 ## Order entry and editing
 

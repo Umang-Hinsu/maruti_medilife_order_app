@@ -1,4 +1,4 @@
-import { and, asc, eq, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import * as schema from '../../db/schema/index.js';
 import { matchesSnapshotETag } from '../sync/snapshot.js';
@@ -7,9 +7,11 @@ import type { CustomerCreate, CustomerQuery, CustomerUpdate } from './customer.v
 const { customers, customerState } = schema;
 const lowerName = sql`lower(${customers.name})`;
 const listFields = {
-  id: customers.id, name: customers.name, contactPerson: customers.contactPerson,
-  mobile: customers.mobile, city: customers.city, active: customers.active, updatedAt: customers.updatedAt,
+  id: customers.id, name: customers.name, address: customers.address,
+  active: customers.active, updatedAt: customers.updatedAt,
 };
+
+const detailFields = { ...listFields, createdAt: customers.createdAt };
 
 export function createCustomerStore<T extends PgQueryResultHKT>(
   getDb: () => PgDatabase<T, typeof schema>,
@@ -29,30 +31,19 @@ export function createCustomerStore<T extends PgQueryResultHKT>(
     }
     return { previousCustomerRevision: state.revision.toString(), customerRevision: revision.toString() };
   }
-  async function duplicateWarnings(db: Pick<PgDatabase<T>, 'select'>, customer: typeof customers.$inferSelect) {
-    const normalizedName = sql`lower(${customer.name}::text)`;
-    const sameName = sql<boolean>`${lowerName} = ${normalizedName}`;
-    const sameMobile = customer.mobile ? eq(customers.mobile, customer.mobile) : undefined;
-    const sameGstin = customer.gstin ? eq(customers.gstin, customer.gstin) : undefined;
-    const candidates = await db.select({
-      id: customers.id, active: customers.active, sameName,
-      sameMobile: sql<boolean>`coalesce(${sameMobile ?? sql`false`}, false)`,
-      sameGstin: sql<boolean>`coalesce(${sameGstin ?? sql`false`}, false)`,
-    }).from(customers).where(and(ne(customers.id, customer.id), or(sameName, sameMobile, sameGstin)))
+  async function duplicateWarnings(db: Pick<PgDatabase<T>, 'select'>, customer: Pick<typeof customers.$inferSelect, 'id' | 'name'>) {
+    const candidates = await db.select({ id: customers.id, active: customers.active })
+      .from(customers).where(and(ne(customers.id, customer.id), sql`${lowerName} = lower(${customer.name}::text)`))
       .orderBy(asc(lowerName), asc(customers.id)).limit(11);
 
     if (!candidates.length) return [];
     return [{
       code: 'POSSIBLE_DUPLICATE_CUSTOMER',
-      message: 'Other customer records match one or more identifiers.',
+      message: 'Other customer records have the same party name.',
       truncated: candidates.length > 10,
       matches: candidates.slice(0, 10).map((match) => ({
         id: match.id, active: match.active,
-        fields: [
-          ...(match.sameName ? ['name'] : []),
-          ...(match.sameMobile ? ['mobile'] : []),
-          ...(match.sameGstin ? ['gstin'] : []),
-        ],
+        fields: ['name'],
       })),
     }];
   }
@@ -67,7 +58,7 @@ export function createCustomerStore<T extends PgQueryResultHKT>(
       return getDb().transaction(async (tx) => {
         const state = await readState(tx);
         const customerRevision = state.revision.toString();
-        const etag = `W/"customers-v1-${customerRevision}"`;
+        const etag = `W/"customers-v2-${customerRevision}"`;
         if (matchesSnapshotETag(ifNoneMatch, etag)) return { etag };
         const activeCustomers = await tx.select(listFields).from(customers).where(eq(customers.active, true))
           .orderBy(asc(lowerName), asc(customers.id));
@@ -76,12 +67,7 @@ export function createCustomerStore<T extends PgQueryResultHKT>(
     },
 
     async list({ active, search, page, limit }: CustomerQuery) {
-      const mobileSearch = search?.replace(/[ ()-]/g, '');
-      const literalContains = (column: typeof customers.name | typeof customers.contactPerson | typeof customers.city) =>
-        sql`strpos(lower(${column}), lower(${search}::text)) > 0`;
-      const matches = search ? or(literalContains(customers.name), literalContains(customers.contactPerson),
-        literalContains(customers.city), mobileSearch && /^\+?\d+$/.test(mobileSearch)
-          ? sql`strpos(${customers.mobile}, ${mobileSearch}::text) > 0` : undefined) : undefined;
+      const matches = search ? sql`strpos(${lowerName}, lower(${search}::text)) > 0` : undefined;
       const rows = await getDb().select(listFields).from(customers)
         .where(and(active === 'all' ? undefined : eq(customers.active, active === 'true'), matches))
         .orderBy(asc(lowerName), asc(customers.id)).limit(limit + 1).offset((page - 1) * limit);
@@ -89,7 +75,7 @@ export function createCustomerStore<T extends PgQueryResultHKT>(
     },
 
     async get(id: string) {
-      const [customer] = await getDb().select().from(customers).where(eq(customers.id, id));
+      const [customer] = await getDb().select(detailFields).from(customers).where(eq(customers.id, id));
       return customer;
     },
 
@@ -97,7 +83,7 @@ export function createCustomerStore<T extends PgQueryResultHKT>(
       return getDb().transaction(async (tx) => {
         const state = await readState(tx, true);
         const updatedAt = new Date();
-        const [customer] = await tx.insert(customers).values({ ...input, updatedAt, createdAt: updatedAt }).returning();
+        const [customer] = await tx.insert(customers).values({ ...input, updatedAt, createdAt: updatedAt }).returning(detailFields);
         return { data: customer, warnings: await duplicateWarnings(tx, customer), ...await revisionResult(tx, state, updatedAt) };
       }, { isolationLevel: 'read committed' });
     },
@@ -105,12 +91,12 @@ export function createCustomerStore<T extends PgQueryResultHKT>(
     update(id: string, input: CustomerUpdate) {
       return getDb().transaction(async (tx) => {
         const state = await readState(tx, true);
-        const [previous] = await tx.select().from(customers).where(eq(customers.id, id));
+        const [previous] = await tx.select(detailFields).from(customers).where(eq(customers.id, id));
         if (!previous) return;
         const changed = (Object.keys(input) as Array<keyof CustomerUpdate>).some((key) => input[key] !== previous[key]);
         const updatedAt = changed ? new Date() : undefined;
         const [customer] = changed
-          ? await tx.update(customers).set({ ...input, updatedAt }).where(eq(customers.id, id)).returning()
+          ? await tx.update(customers).set({ ...input, updatedAt }).where(eq(customers.id, id)).returning(detailFields)
           : [previous];
         return { data: customer, warnings: await duplicateWarnings(tx, customer), ...await revisionResult(tx, state, updatedAt) };
       }, { isolationLevel: 'read committed' });
@@ -119,12 +105,12 @@ export function createCustomerStore<T extends PgQueryResultHKT>(
     setActive(id: string, active: boolean) {
       return getDb().transaction(async (tx) => {
         const state = await readState(tx, true);
-        const [previous] = await tx.select().from(customers).where(eq(customers.id, id));
+        const [previous] = await tx.select(detailFields).from(customers).where(eq(customers.id, id));
         if (!previous) return;
         const changed = previous.active !== active;
         const updatedAt = changed ? new Date() : undefined;
         const [customer] = changed
-          ? await tx.update(customers).set({ active, updatedAt }).where(eq(customers.id, id)).returning()
+          ? await tx.update(customers).set({ active, updatedAt }).where(eq(customers.id, id)).returning(detailFields)
           : [previous];
         return { data: customer, ...await revisionResult(tx, state, updatedAt) };
       }, { isolationLevel: 'read committed' });

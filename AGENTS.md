@@ -57,6 +57,11 @@ Create REQUIREMENTS.md, ARCHITECTURE.md, DATABASE.md, EXCEL_IMPORT.md, BACKEND.m
 - Record billed and reopened transitions with actor, timestamp, revision and billing reference. These transitions leave stock alone. Use the cancellation API for stock restoration.
 - PharmaCare handles external billing. Application order documents identify themselves separately. An authenticated user must acknowledge completed external reconciliation before clearing its flag.
 
+## Customer rules
+
+- Party Name is required and Address is optional. These are the only customer input fields.
+- Customer creation and synchronization work independently of inventory imports. Preserve customer IDs and historical order snapshots.
+
 ## Dashboard rules
 
 - The mobile home displays Total Bills, Pending Billing and Billed. The PC dashboard uses the same summary and excludes recent orders.

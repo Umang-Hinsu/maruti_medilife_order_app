@@ -110,6 +110,7 @@ test('prints a multi-page A4 PDF while hiding application controls', async ({ pa
   await expect(doc.getByText('External billing reconciliation required in PharmaCare.')).toBeVisible();
   await expect(doc.getByText('₹1,800.00')).toBeVisible();
   await expect(doc.getByText('GSTIN')).toHaveCount(0);
+  await expect(doc.getByText('Surat')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.emulateMedia({ media: 'print' });
   await expect(page.getByRole('banner').first()).toBeHidden();

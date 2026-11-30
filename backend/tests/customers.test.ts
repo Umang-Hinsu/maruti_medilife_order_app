@@ -50,27 +50,27 @@ it('requires authentication and returns a compact empty list', async () => {
   });
 });
 
-it('creates and normalizes a customer with optional fields', async () => {
-  const response = await post({
-    name: '  Alpha   Medical  ', contactPerson: '  Kavya ', mobile: ' 98765-43210 ',
-    address: '  12 Test Road ', city: ' Surat ', gstin: ' 27aapfu0939f1zv ',
-  }).expect(201);
+it('creates and normalizes customers before the first inventory import', async () => {
+  expect(await db.select().from(schema.stockImports)).toEqual([]);
+  expect(await db.select().from(schema.products)).toEqual([]);
+  const response = await post({ name: '  Alpha   Medical  ', address: '  12 Test Road ' }).expect(201);
   customerId = response.body.data.id;
   expect(response.body).toMatchObject({
-    data: { id: customerId, name: 'Alpha Medical', contactPerson: 'Kavya', mobile: '+919876543210',
-      address: '12 Test Road', city: 'Surat', gstin: '27AAPFU0939F1ZV', active: true,
+    data: { id: customerId, name: 'Alpha Medical', address: '12 Test Road', active: true,
       createdAt: expect.any(String), updatedAt: expect.any(String) },
     warnings: [],
   });
   await get('/' + customerId).expect(200, { data: response.body.data });
   const bare = await post({ name: ' Zebra Medical ' }).expect(201);
-  expect(bare.body.data).toMatchObject({
-    name: 'Zebra Medical', contactPerson: null, mobile: null, address: null, city: null, gstin: null,
-  });
+  expect(bare.body.data).toMatchObject({ name: 'Zebra Medical', address: null });
+  expect(bare.body.data).not.toHaveProperty('mobile');
+  const empty = await post({ name: 'Empty Address Store', address: '' }).expect(201);
+  expect(empty.body.data.address).toBeNull();
+  await remove(empty.body.data.id).expect(200);
 });
 
 it('validates customer details, UUIDs and list filters', async () => {
-  for (const body of [{ name: ' ' }, { name: 'Example', mobile: '123' }, { name: 'Example', mobile: '----' },
+  for (const body of [{ name: '' }, { name: ' ' }, { name: 'Example', mobile: '123' }, { name: 'Example', mobile: '----' },
     { name: 'Example', mobile: '1111111111' }, { name: 'Example', gstin: '27AAPFU0939F1ZA' },
     { name: 'Example', active: false }]) {
     await post(body).expect(400).expect(({ body: error }) => {
@@ -85,12 +85,12 @@ it('validates customer details, UUIDs and list filters', async () => {
   await get('?page=0&limit=101').expect(400);
 });
 
-it('searches by name, contact person, mobile and city and paginates alphabetically', async () => {
-  for (const search of ['ALPHA', 'KAVYA', '98765-43210', 'suRAt']) {
+it('searches by party name and paginates alphabetically', async () => {
+  for (const search of ['ALPHA', 'PHA MED']) {
     await get('?search=' + encodeURIComponent(search)).expect(200).expect(({ body }) => {
       expect(body.data).toHaveLength(1);
       expect(body.data[0]).toMatchObject({ id: customerId });
-      expect(body.data[0]).not.toHaveProperty('address');
+      expect(body.data[0].address).toBe('12 Test Road');
       expect(body.data[0]).not.toHaveProperty('gstin');
     });
   }
@@ -104,15 +104,15 @@ it('searches by name, contact person, mobile and city and paginates alphabetical
   });
 });
 
-it('reports possible duplicates and allows legitimate shared names or mobile numbers', async () => {
-  const duplicate = await post({ name: ' alpha medical ', mobile: '+91 9876543210' }).expect(201);
+it('reports possible duplicates and allows legitimate shared names', async () => {
+  const duplicate = await post({ name: ' alpha medical ' }).expect(201);
   expect(duplicate.body.data.id).not.toBe(customerId);
   expect(duplicate.body.warnings).toMatchObject([{
-    code: 'POSSIBLE_DUPLICATE_CUSTOMER', matches: [{ id: customerId, active: true, fields: ['name', 'mobile'] }],
+    code: 'POSSIBLE_DUPLICATE_CUSTOMER', matches: [{ id: customerId, active: true, fields: ['name'] }],
   }]);
   await remove(duplicate.body.data.id).expect(200);
-  const update = await patch('/' + customerId, { contactPerson: '  ', gstin: null }).expect(200);
-  expect(update.body.data).toMatchObject({ id: customerId, contactPerson: null, gstin: null });
+  const update = await patch('/' + customerId, { address: '  ' }).expect(200);
+  expect(update.body.data).toMatchObject({ id: customerId, address: null });
   expect(update.body.warnings[0].matches).toMatchObject([{ id: duplicate.body.data.id, active: false }]);
 });
 
@@ -121,9 +121,9 @@ it('soft-deletes and restores without changing historical orders or inventory re
     customerId, createdBy: userId, status: 'PENDING_BILLING', idempotencyKey: 'fixture-order',
   }).returning();
   const priorRevision = await db.select().from(schema.inventoryState);
-  await patch('/' + customerId, { name: 'Updated Medical', city: ' Pune ' }).expect(200);
+  await patch('/' + customerId, { name: 'Updated Medical', address: ' Pune ' }).expect(200);
   const removed = await remove(customerId).expect(200);
-  expect(removed.body.data).toMatchObject({ id: customerId, name: 'Updated Medical', active: false, city: 'Pune' });
+  expect(removed.body.data).toMatchObject({ id: customerId, name: 'Updated Medical', active: false, address: 'Pune' });
   await remove(customerId).expect(200, {
     ...removed.body, previousCustomerRevision: removed.body.customerRevision,
   });
@@ -148,15 +148,15 @@ it('preserves changes to separate fields when two users patch one customer concu
     .send({ username: 'fixture-second', password }).expect(200);
   const customer = await post({ name: 'Concurrent Customer' }).expect(201);
   const suffix = '/' + customer.body.data.id;
-  const [city, address] = await Promise.all([
-    patch(suffix, { city: 'Surat' }).expect(200),
+  const [name, address] = await Promise.all([
+    patch(suffix, { name: 'Updated Concurrent Customer' }).expect(200),
     request(app).patch(path + suffix).set('Authorization', `Bearer ${other.body.data.accessToken}`)
       .send({ address: 'Fixture address' }).expect(200),
   ]);
-  const revisions = [city.body, address.body].sort((left, right) =>
+  const revisions = [name.body, address.body].sort((left, right) =>
     Number(BigInt(left.customerRevision) - BigInt(right.customerRevision)));
   expect(revisions[1].previousCustomerRevision).toBe(revisions[0].customerRevision);
   await get(suffix).expect(200).expect(({ body }) => {
-    expect(body.data).toMatchObject({ city: 'Surat', address: 'Fixture address' });
+    expect(body.data).toMatchObject({ name: 'Updated Concurrent Customer', address: 'Fixture address' });
   });
 });

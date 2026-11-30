@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Customer, CustomerSummary } from '@/features/customers/contracts';
+import type { CustomerSummary } from '@/features/customers/contracts';
 import type { CompanySnapshotRow, ProductSnapshotRow } from '@/features/inventory/contracts';
 
 export type Dataset = 'inventory' | 'customers';
@@ -17,7 +17,7 @@ export type DatasetMetadata = CacheScope & {
 type OwnerMetadata = CacheScope & { key: 'owner' };
 export type CachedCompany = CompanySnapshotRow & { normalizedName: string };
 export type CachedProduct = ProductSnapshotRow & { normalizedName: string };
-export type CachedCustomer = CustomerSummary & Partial<Pick<Customer, 'address' | 'gstin'>> & { normalizedName: string };
+export type CachedCustomer = CustomerSummary & { normalizedName: string };
 
 class CatalogCache extends Dexie {
   companies!: EntityTable<CachedCompany, 'id'>;
@@ -41,6 +41,11 @@ class CatalogCache extends Dexie {
     }).upgrade(async (tx) => {
       // Legacy rows lack an ownership epoch and completeness counts.
       await Promise.all(['companies', 'products', 'customers', 'sync_metadata'].map((name) => tx.table(name).clear()));
+    });
+    this.version(3).stores({}).upgrade(async (tx) => {
+      // Older snapshots omit addresses. Force a fresh customer snapshot at the same revision.
+      await tx.table('customers').clear();
+      await tx.table('sync_metadata').delete('customers');
     });
   }
 }

@@ -1,8 +1,9 @@
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import bcrypt from 'bcryptjs';
-import { count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, isNull, sql } from 'drizzle-orm';
 import { getDatabase } from '../src/db/client.js';
+import { authSessions } from '../src/db/schema/auth.js';
 import { users } from '../src/db/schema/users.js';
 import { passwordSchema, usernameSchema } from '../src/modules/auth/credentials.js';
 
@@ -30,9 +31,11 @@ async function readPassword() {
 }
 
 async function run() {
-  const username = usernameSchema.safeParse(process.argv[2]);
-  if (!username.success || process.argv.length !== 3) {
-    throw new ProvisioningError('Usage: npm run user:create -- <username>');
+  const [name, option, ...extra] = process.argv.slice(2);
+  const username = usernameSchema.safeParse(name);
+  const resetPassword = option === '--reset-password';
+  if (!username.success || (option !== undefined && !resetPassword) || extra.length) {
+    throw new ProvisioningError('Usage: npm run user:create -- <username> [--reset-password]');
   }
   const passwordHash = await bcrypt.hash(await readPassword(), 12);
   const db = getDatabase();
@@ -41,12 +44,19 @@ async function run() {
       await txn.execute(sql`select pg_advisory_xact_lock(1591480482, 3)`);
       const [existing] = await txn.select({ id: users.id }).from(users)
         .where(eq(users.username, username.data));
+      if (resetPassword) {
+        if (!existing) throw new ProvisioningError('That username does not exist.');
+        await txn.update(users).set({ passwordHash }).where(eq(users.id, existing.id));
+        await txn.update(authSessions).set({ revokedAt: new Date() })
+          .where(and(eq(authSessions.userId, existing.id), isNull(authSessions.revokedAt)));
+        return;
+      }
       if (existing) throw new ProvisioningError('That username is already in use.');
       const [active] = await txn.select({ total: count() }).from(users).where(eq(users.active, true));
       if (active.total >= 2) throw new ProvisioningError('The two active user slots are already in use.');
       await txn.insert(users).values({ username: username.data, passwordHash });
     });
-    console.log('User provisioned.');
+    console.log(resetPassword ? 'Password reset.' : 'User provisioned.');
   } finally {
     await db.$client.end();
   }

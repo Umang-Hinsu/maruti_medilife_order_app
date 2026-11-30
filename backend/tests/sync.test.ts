@@ -75,20 +75,20 @@ it('returns empty snapshots and independent versions with bodyless conditional r
 });
 
 it('advances customer revision only on changes, excludes inactive rows and rolls back revisions and data together', async () => {
-  const created = await api('post', '/customers').send({ name: 'Revision Store', city: 'Surat' }).expect(201);
+  const created = await api('post', '/customers').send({ name: 'Revision Store', address: 'Surat' }).expect(201);
   customerId = created.body.data.id;
   expect(created.body).toMatchObject({ previousCustomerRevision: '0', customerRevision: '1' });
   await api('patch', '/customers/' + customerId).send({ name: ' Revision   Store ' }).expect(200)
     .expect(({ body }) => expect(body).toMatchObject({ previousCustomerRevision: '1', customerRevision: '1' }));
   const [updated, during] = await Promise.all([
-    api('patch', '/customers/' + customerId).send({ city: 'Pune' }).expect(200),
+    api('patch', '/customers/' + customerId).send({ address: 'Pune' }).expect(200),
     api('get', '/customers/snapshot').expect(200),
   ]);
   expect(updated.body).toMatchObject({ previousCustomerRevision: '1', customerRevision: '2' });
-  expect(during.body.data.customers[0].city).toBe(during.body.data.customerRevision === '1' ? 'Surat' : 'Pune');
+  expect(during.body.data.customers[0].address).toBe(during.body.data.customerRevision === '1' ? 'Surat' : 'Pune');
   const removed = await api('delete', '/customers/' + customerId).expect(200);
   expect(removed.body).toMatchObject({ previousCustomerRevision: '2', customerRevision: '3', data: { active: false } });
-  await api('get', '/customers/snapshot').set('If-None-Match', 'W/"customers-v1-2"').expect(200)
+  await api('get', '/customers/snapshot').set('If-None-Match', 'W/"customers-v2-2"').expect(200)
     .expect(({ body }) => expect(body.data).toMatchObject({ customerRevision: '3', customers: [] }));
   await api('patch', '/customers/' + customerId + '/restore').expect(200)
     .expect(({ body }) => expect(body).toMatchObject({ previousCustomerRevision: '3', customerRevision: '4', data: { active: true } }));
@@ -100,13 +100,13 @@ it('advances customer revision only on changes, excludes inactive rows and rolls
       for each row execute function reject_customer_revision_fixture();
   `);
   try {
-    await api('patch', '/customers/' + customerId).send({ city: 'Failed city update' }).expect(500);
+    await api('patch', '/customers/' + customerId).send({ address: 'Failed address update' }).expect(500);
   } finally {
     await pg.exec('drop trigger reject_customer_revision_fixture on customer_state; drop function reject_customer_revision_fixture();');
   }
   await versions('0', '4');
   await api('get', '/customers/snapshot').expect(200).expect(({ body }) => {
-    expect(body.data.customers).toMatchObject([{ id: customerId, city: 'Pune' }]);
+    expect(body.data.customers).toMatchObject([{ id: customerId, address: 'Pune' }]);
     expect(body.data.customers[0]).not.toHaveProperty('gstin');
   });
 });

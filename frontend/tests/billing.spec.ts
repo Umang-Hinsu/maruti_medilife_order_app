@@ -25,7 +25,7 @@ test('renders live history, combined filters and billing tabs across responsive 
     if (url.pathname === '/api/v1/orders') requests.push(url);
   });
   await page.getByRole('searchbox', { name: 'Search orders' }).fill('ORD-FIXTURE');
-  await page.getByRole('combobox', { name: 'Customer' }).selectOption({ label: 'Fixture Customer' });
+  await page.getByRole('combobox', { name: 'Customer' }).selectOption({ label: 'Fixture Customer \u00b7 Fixture address' });
   await page.getByLabel('From', { exact: true }).fill('2000-01-01');
   await page.getByLabel('To', { exact: true }).fill('2099-01-01');
   expect(requests).toHaveLength(0);
