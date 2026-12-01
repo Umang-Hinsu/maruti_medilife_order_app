@@ -3,6 +3,10 @@
   "framework": "vite",
   "headers": [
     {
+      "source": "/product-image-cache.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
       "source": "/sw.js",
       "headers": [
         {
@@ -40,6 +44,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/products/:id",
+      "destination": "/index.html"
+    },
+    {
       "source": "/customers",
       "destination": "/index.html"
     },
@@ -69,6 +77,10 @@
     },
     {
       "source": "/stock-import",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sync",
       "destination": "/index.html"
     }
   ]

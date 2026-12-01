@@ -86,7 +86,7 @@ it('requires auth for every route and confirms multiple products using exact MRP
   const first = await post('', input).expect(201);
   const result = first.body.data;
   expect(result.order).toMatchObject({
-    orderNumber: expect.stringMatching(/^ORD-/), status: 'PENDING_BILLING', totalQuantity: '5', totalAmount: '0.70',
+    orderNumber: 'ORD-000001', status: 'PENDING_BILLING', totalQuantity: '5', totalAmount: '0.70',
     revision: 1, customerSnapshot: { name: customer.name, city: 'Surat' },
     items: [{ lineTotal: '0.30', mrpSnapshot: '0.10' }, { lineTotal: '0.40', mrpSnapshot: '0.20' }],
   });
@@ -98,6 +98,14 @@ it('requires auth for every route and confirms multiple products using exact MRP
   expect(retry.body).toEqual(first.body);
   await post('', { ...input, notes: 'different request' }).expect(409).expect(code('IDEMPOTENCY_CONFLICT'));
   expect(await stock(a.id)).toBe(7);
+  await post('', payload(customer.id, [item(b.id, 1, '0.20')])).expect(201)
+    .expect(({ body }) => expect(body.data.order.orderNumber).toBe('ORD-000002'));
+  for (const term of ['ORD-000001', '000001']) {
+    await get('?search=' + term).expect(200)
+      .expect(({ body }) => expect(body.data.map(({ id }: { id: string }) => id)).toEqual([result.order.id]));
+  }
+  await get('/' + result.order.id + '/invoice').expect(200)
+    .expect(({ body }) => expect(body.data.orderNumber).toBe('ORD-000001'));
 });
 
 it('rejects inactive customers, inactive products, changed MRP and insufficient stock', async () => {
@@ -110,6 +118,10 @@ it('rejects inactive customers, inactive products, changed MRP and insufficient 
     expect(body.error).toMatchObject({ code: 'PRICE_CHANGED', details: { expectedMrp: '0.11', currentMrp: '0.10' } });
   });
   await post('', payload(customer.id, [item(a.id, 1, '0.1'), item(a.id, 1, '0.1')])).expect(400);
+  for (const quantity of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    await post('', payload(customer.id, [item(a.id, quantity, '0.1')])).expect(400);
+  }
+  await post('', payload(customer.id, [item('invalid-product-id', 1, '0.1')])).expect(400);
   await db.update(schema.products).set({ active: false }).where(eq(schema.products.id, a.id));
   await post('', payload(customer.id, [item(a.id, 1, '0.1')])).expect(409).expect(code('PRODUCT_INACTIVE'));
   await db.update(schema.products).set({ active: true }).where(eq(schema.products.id, a.id));
@@ -125,7 +137,8 @@ it('serializes orders competing for the same stock and concurrent duplicate subm
   const { customer, a } = await seed('Race', 3);
   const first = payload(customer.id, [item(a.id, 2, '0.1')]);
   const second = payload(customer.id, [item(a.id, 2, '0.1')]);
-  const results = await Promise.all([post('', first), post('', first), post('', second)]);
+  const competing = request(app).post(root).set('Authorization', 'Bearer ' + secondToken).send(second);
+  const results = await Promise.all([post('', first), post('', first), competing]);
   const successes = results.filter(({ status }) => status === 201);
   expect(successes.length).toBeGreaterThan(0);
   expect(new Set(successes.map(({ body }) => body.data.order.id)).size).toBe(1);
@@ -164,16 +177,17 @@ it('edits quantities, adds and removes items, preserves snapshots and flags bill
   const { customer, a, b } = await seed('Historical');
   const created = await post('', payload(customer.id, [item(a.id, 4, '0.1')])).expect(201);
   const id = created.body.data.order.id;
+  const orderNumber = created.body.data.order.orderNumber;
   await db.update(schema.products).set({ mrp: '9.00' }).where(eq(schema.products.id, a.id));
   await edit(id, 1, { items: [item(a.id, 6), item(b.id, 2, '0.2')] }).expect(200).expect(({ body }) => {
-    expect(body.data.order).toMatchObject({ totalAmount: '1.00', revision: 2 });
+    expect(body.data.order).toMatchObject({ id, orderNumber, totalAmount: '1.00', revision: 2 });
   });
   expect(await stock(a.id)).toBe(4);
   expect(await stock(b.id)).toBe(8);
   await edit(id, 1, { notes: 'stale' }).expect(409).expect(code('ORDER_VERSION_CONFLICT'));
   await db.update(schema.orders).set({ status: 'BILLED' }).where(eq(schema.orders.id, id));
   await edit(id, 2, { items: [item(a.id, 1)], notes: ' changed ' }).expect(200).expect(({ body }) => {
-    expect(body.data.order).toMatchObject({ status: 'BILLED', billingReconciliationRequired: true, totalAmount: '0.10', notes: 'changed' });
+    expect(body.data.order).toMatchObject({ id, orderNumber, status: 'BILLED', billingReconciliationRequired: true, totalAmount: '0.10', notes: 'changed' });
   });
   expect(await stock(a.id)).toBe(9);
   expect(await stock(b.id)).toBe(10);
@@ -182,7 +196,7 @@ it('edits quantities, adds and removes items, preserves snapshots and flags bill
   const body = cancelBody(3);
   const cancelled = await post('/' + id + '/cancel', body).expect(200);
   expect(cancelled.body.data.order).toMatchObject({
-    status: 'CANCELLED', billingReconciliationRequired: true, customerSnapshot: { name: customer.name },
+    id, orderNumber, status: 'CANCELLED', billingReconciliationRequired: true, customerSnapshot: { name: customer.name },
     items: [{ quantity: 1, productNameSnapshot: a.name, mrpSnapshot: '0.10' }],
   });
   expect(await stock(a.id)).toBe(10);
@@ -204,6 +218,7 @@ it('cancels a pending order and rolls back a failure after order and stock write
   const before = await inventory();
   const orderCount = (await db.select().from(schema.orders)).length;
   const movementCount = (await db.select().from(schema.stockMovements)).length;
+  const input = payload(customer.id, [item(a.id, 1, '0.1')]);
   await pg.exec(`
     create function reject_order_fixture() returns trigger language plpgsql as $$
       begin raise exception 'fixture rollback'; end;
@@ -211,7 +226,7 @@ it('cancels a pending order and rolls back a failure after order and stock write
     create trigger reject_order_fixture before insert on order_mutations for each row execute function reject_order_fixture();
   `);
   try {
-    await post('', payload(customer.id, [item(a.id, 1, '0.1')])).expect(500);
+    await post('', input).expect(500);
   } finally {
     await pg.exec('drop trigger reject_order_fixture on order_mutations; drop function reject_order_fixture();');
   }
@@ -219,6 +234,9 @@ it('cancels a pending order and rolls back a failure after order and stock write
   expect(await inventory()).toEqual(before);
   expect((await db.select().from(schema.orders)).length).toBe(orderCount);
   expect((await db.select().from(schema.stockMovements)).length).toBe(movementCount);
+  const expected = Number(created.body.data.order.orderNumber.slice(4)) + 2;
+  await post('', input).expect(201)
+    .expect(({ body }) => expect(body.data.order.orderNumber).toBe('ORD-' + String(expected).padStart(6, '0')));
 });
 
 it('requires explicit cross-import edit and cancellation decisions and audits zero or partial restoration', async () => {
@@ -349,7 +367,7 @@ it('marks an order billed, reopens it, and preserves references without touching
   const billingRequest = billingBody(1, 'BILLED', { externalBillNumber: ' PC-041 ', billingNotes: 'entered externally' });
   const first = await billing(id, billingRequest).expect(200);
   expect(first.body.data).toMatchObject({
-    order: { status: 'BILLED', revision: 2, externalBillNumber: 'PC-041', billingNotes: 'entered externally',
+    order: { id, orderNumber: created.body.data.order.orderNumber, status: 'BILLED', revision: 2, externalBillNumber: 'PC-041', billingNotes: 'entered externally',
       billedAt: expect.any(String), billedBy: userId, totalAmount: '0.30' },
     inventoryRevision: String(before.revision), affectedProducts: [],
   });
@@ -359,7 +377,8 @@ it('marks an order billed, reopens it, and preserves references without touching
   await billing(id, billingBody(1, 'PENDING_BILLING')).expect(409).expect(code('ORDER_VERSION_CONFLICT'));
 
   await billing(id, billingBody(2, 'PENDING_BILLING', { reason: 'External correction needed' })).expect(200)
-    .expect(({ body }) => expect(body.data.order).toMatchObject({ revision: 3, status: 'PENDING_BILLING', externalBillNumber: 'PC-041' }));
+    .expect(({ body }) => expect(body.data.order).toMatchObject({ id, orderNumber: created.body.data.order.orderNumber,
+      revision: 3, status: 'PENDING_BILLING', externalBillNumber: 'PC-041' }));
   await billing(id, billingBody(3, 'BILLED', { externalBillNumber: 'PC-042' })).expect(200);
   const history = await get('/' + id + '/status-history?limit=2').expect(200);
   expect(history.body.pagination).toMatchObject({ hasMore: true });

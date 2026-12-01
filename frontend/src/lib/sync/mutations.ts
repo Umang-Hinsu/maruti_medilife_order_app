@@ -1,11 +1,16 @@
 import { customerDeltaSchema, imageDeltaSchema, importDeltaSchema, older, orderDeltaSchema } from './contracts';
+import { synchronizeSnapshot } from './snapshots';
 import { currentSyncScope, recoverDataset, refreshCaches, useCacheSync } from './service';
 import { db, indexName, markStale, saveDelta, scoped, validMetadata } from './storage';
 import type { Dataset, DatasetMetadata } from '@/lib/db/cache';
+import { cacheableVariant, invalidateProductImages } from '@/lib/pwa/image-cache';
+import type { ImageReference } from '@/features/inventory/presentation';
 
 async function applyDelta(
   dataset: Dataset, previous: string, revision: string,
   update: (metadata: DatasetMetadata) => Promise<number | undefined>,
+  recover = recoverDataset,
+  afterCommit?: () => void,
 ) {
   const scope = currentSyncScope();
   if (!scope) return;
@@ -24,9 +29,10 @@ async function applyDelta(
       return false;
     });
     if (!applied) {
-      useCacheSync.setState({ status: 'stale' });
-      await recoverDataset(dataset, scope);
+      if (recover === recoverDataset) useCacheSync.setState({ status: 'stale' });
+      await recover(dataset, scope);
     } else {
+      if (!scope.signal.aborted) afterCommit?.();
       const metadata = await scoped(scope, 'r', () => validMetadata(dataset, scope));
       if (metadata) {
         useCacheSync.setState(dataset === 'inventory'
@@ -37,8 +43,9 @@ async function applyDelta(
   } catch {
     // The backend already committed the mutation. Storage errors must not turn it into a failed submission.
     if (!scope.signal.aborted) {
-      useCacheSync.setState({ status: 'stale' });
-      await refreshCaches();
+      if (recover === recoverDataset) useCacheSync.setState({ status: 'stale' });
+      if (recover === recoverDataset) await refreshCaches();
+      else await recover(dataset, scope).catch(() => undefined);
     }
   }
 }
@@ -69,12 +76,23 @@ export async function applyOrderInventoryResult(result: unknown) {
 export async function applyProductImageResult(result: unknown) {
   const parsed = imageDeltaSchema.safeParse(result);
   if (!parsed.success) return refreshCaches();
-  const { id, imagePath, previousInventoryRevision, inventoryRevision } = parsed.data;
-  return applyDelta('inventory', previousInventoryRevision, inventoryRevision, async ({ rowCount }) => {
+  const { id, imagePath, imageUrl, imageVersion, imageUpdatedAt, previousInventoryRevision, inventoryRevision } = parsed.data;
+  let obsolete: ImageReference | undefined;
+  await applyDelta('inventory', previousInventoryRevision, inventoryRevision, async ({ rowCount }) => {
     const product = await db.products.get(id);
     if (!product) return;
-    await db.products.put({ ...product, imagePath });
+    if (imageVersion === undefined || imageUrl === undefined || imageUpdatedAt === undefined) return;
+    const next = { ...product, imagePath, imageUrl, imageVersion, imageUpdatedAt };
+    const previous = cacheableVariant(product);
+    if (previous && previous !== cacheableVariant(next)
+      && !await db.products.filter((row) => row.id !== id && cacheableVariant(row) === previous).first()) obsolete = product;
+    await db.products.put(next);
     return rowCount;
+  }, async (dataset, scope) => {
+    obsolete = undefined;
+    await synchronizeSnapshot(dataset, inventoryRevision, scope).catch(() => undefined);
+  }, () => {
+    if (obsolete) void invalidateProductImages([obsolete]).catch(() => {});
   });
 }
 

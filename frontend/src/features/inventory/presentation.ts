@@ -31,3 +31,25 @@ const imageBase = resolveImageBase(import.meta.env.VITE_PRODUCT_IMAGE_BASE_URL);
 export function productImageUrl(path: string | null) {
   return imageBase && path && validImagePath(path) ? new URL(path.replace(/^\//, ''), imageBase).href : undefined;
 }
+
+export type ImageReference = { imagePath: string | null; imageUrl?: string | null; imageVersion?: string };
+const managedBase = resolveImageBase(import.meta.env.VITE_IMAGEKIT_URL_ENDPOINT);
+export const configuredImageEndpoint = managedBase?.protocol === 'https:' ? managedBase.href : undefined;
+const uuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const managedPath = new RegExp(`^maruti-medilife(?:-test)?/products/${uuid}/${uuid}\\.webp$`);
+
+export function productVariantUrl(reference: ImageReference, fullSize = false) {
+  if (!reference.imageUrl) return productImageUrl(reference.imagePath);
+  if (!/^[1-9][0-9]{0,18}$/.test(reference.imageVersion ?? '')) return;
+  let url: URL;
+  try { url = new URL(reference.imageUrl); } catch { return; }
+  if (url.href !== reference.imageUrl || url.protocol !== 'https:' || url.username || url.password
+    || url.port || url.search || url.hash) return;
+  const path = managedBase
+    ? url.href.startsWith(managedBase.href) ? url.href.slice(managedBase.href.length) : ''
+    : url.hostname === 'ik.imagekit.io' && /^\/[A-Za-z0-9_-]+\//.test(url.pathname)
+      ? url.pathname.split('/').slice(2).join('/') : '';
+  if (!managedPath.test(path)) return;
+  const size = fullSize ? 1200 : 120;
+  return `${url.href}?tr=w-${size},h-${size},c-at_max,f-webp&v=${reference.imageVersion}`;
+}

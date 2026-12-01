@@ -9,13 +9,18 @@ const date = z.iso.datetime({ offset: true });
 const id = z.uuid();
 const company = z.object({ id, name: z.string() });
 const stockQuantity = z.number().int().nonnegative();
-const imagePath = z.string().nullable();
+const imageFields = {
+  imagePath: z.string().nullable(),
+  imageUrl: z.string().nullable().optional(),
+  imageVersion: revisionSchema.optional(),
+  imageUpdatedAt: date.nullable().optional(),
+};
 const product = company.extend({
   companyId: id,
   packing: z.string(),
   stockQuantity,
   mrp: z.string().regex(/^\d+(?:\.\d+)?$/),
-  imagePath,
+  ...imageFields,
 });
 const customer = company.extend({
   address: z.string().nullable(),
@@ -41,7 +46,7 @@ const inventoryRevisions = z.object({ previousInventoryRevision: revisionSchema,
 export const orderDeltaSchema = inventoryRevisions.extend({
   affectedProducts: z.array(z.object({ productId: id, stockQuantity, active: z.boolean() })),
 });
-export const imageDeltaSchema = inventoryRevisions.extend({ id, imagePath });
+export const imageDeltaSchema = inventoryRevisions.extend({ id, ...imageFields });
 export const importDeltaSchema = z.object({ baseRevision: revisionSchema, inventoryRevision: revisionSchema });
 export const customerDeltaSchema = z.object({
   previousCustomerRevision: revisionSchema, customerRevision: revisionSchema,

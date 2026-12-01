@@ -4,6 +4,7 @@ import {
 } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/error';
 import { clearCatalogCache } from '@/lib/db/cache';
+import { clearProductImageCaches } from '@/lib/pwa/image-cache';
 import { stopCacheSync } from '@/lib/sync/service';
 import { useAuth } from '@/stores/auth';
 import type { ApiResponse, LoginSession, User } from '@/types/api';
@@ -38,7 +39,9 @@ function clearSession(notice?: string, clearCache = true) {
   useAuth.setState({ status: 'anonymous', user: null, notice });
   queryClient.clear();
   if (!clearCache) return cacheReset.catch(() => undefined);
-  cacheReset = cacheReset.catch(() => undefined).then(() => clearCatalogCache(scope));
+  cacheReset = cacheReset.catch(() => undefined).then(async () => {
+    await Promise.all([clearCatalogCache(scope), clearProductImageCaches()]);
+  });
   return cacheReset;
 }
 

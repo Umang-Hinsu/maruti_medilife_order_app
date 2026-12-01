@@ -1,4 +1,4 @@
-import { ClipboardList, FileSpreadsheet, House, Package, Receipt, Users } from 'lucide-react';
+import { ClipboardList, FileSpreadsheet, House, Package, Receipt, RefreshCw, Users } from 'lucide-react';
 import { matchPath } from 'react-router';
 
 export const navigation = [
@@ -8,10 +8,12 @@ export const navigation = [
   { path: '/orders', label: 'Orders', icon: ClipboardList, mobile: 'primary' },
   { path: '/billing', label: 'Billing', icon: Receipt, mobile: 'more' },
   { path: '/stock-import', label: 'Stock import', icon: FileSpreadsheet, mobile: 'more' },
+  { path: '/sync', label: 'Data synchronization', icon: RefreshCw, mobile: 'more' },
 ] as const;
 
 export const protectedPages = [
   ...navigation.map(({ path, label }) => ({ path, title: label })),
+  { path: '/products/:id', title: 'Product details' },
   { path: '/orders/new', title: 'New order' },
   { path: '/orders/:id', title: 'Order details' },
   { path: '/orders/:id/edit', title: 'Edit order' },

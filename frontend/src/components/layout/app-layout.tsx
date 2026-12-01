@@ -1,7 +1,6 @@
 import { HeartPulse } from 'lucide-react';
-import { Outlet } from 'react-router';
+import { Outlet, useMatch } from 'react-router';
 import { navigation } from '@/app/router/navigation';
-import { CacheSyncStatus } from '@/components/common/cache-sync-status';
 import { OfflineNotice } from '@/components/common/offline-notice';
 import { MobileBottomNav } from './mobile-bottom-nav';
 import { NavigationLinks } from './navigation-links';
@@ -9,6 +8,7 @@ import { UserMenu } from './user-menu';
 import './app-layout.css';
 
 export function AppLayout() {
+  const syncPage = useMatch('/sync');
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
@@ -20,8 +20,7 @@ export function AppLayout() {
         <UserMenu />
       </header>
       <main id="main-content" className="shell-content" tabIndex={-1}>
-        <OfflineNotice />
-        <CacheSyncStatus />
+        {!syncPage && <OfflineNotice />}
         <Outlet />
       </main>
       <MobileBottomNav />

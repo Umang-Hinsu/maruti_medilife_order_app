@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseImageKitConfig } from './imagekit.js';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -26,4 +27,4 @@ if (!result.success) {
   throw new Error(`Invalid environment variables: ${keys.join(', ')}`);
 }
 
-export const env = result.data;
+export const env = { ...result.data, imageKit: parseImageKitConfig(process.env) };

@@ -61,3 +61,34 @@ The visual review compared rendered screenshots with the supplied desktop and mo
 The local Drizzle generator hit a Windows `uv_os_get_passwd` error. Migration SQL and matching snapshot metadata were prepared directly. The migration chain ran successfully on PGlite and temporary Neon.
 
 [Production readiness](PRODUCTION_READINESS.md)
+
+## Phase 25C regression, 1 December 2026
+
+The release candidate began at `508a93c`. The automated run passed **189 distinct cases**. It ran 102 backend cases and 87 browser cases. The default browser run passed 74 cases and skipped 13 opt-ins. Those 13 passed in separate isolated runs covering live fixture orders, workbook confirmation, the two-user workflow, the production-preview worker and configured cache limits. Frontend and backend type checking and production builds and frontend lint passed. Backend lint was not run because this repository has no backend lint command. The test environment used Node.js 22.17.1 and Microsoft Edge on Windows.
+
+The Phase 25A.1–25B.3 matrix is in [Production readiness](PRODUCTION_READINESS.md). Local verification exercised secure-cookie attributes, JWT and refresh-session lifecycle, business mutations, concurrency and idempotency, isolated migration upgrades, PDF printing, responsive routes, image compression, worker updates and cache invalidation. Non-destructive hosted smoke tests, production cookie behavior, live ImageKit and physical-device checks were not run. Provider failures were mocked and the production-build worker used a loopback HTTPS fixture. Production database access was not attempted.
+
+### Security and dependency review
+
+Both production-only npm advisory scans returned zero entries. Full scans returned four moderate development dependency entries per package. The frontend reports the Workbox build chain through `glob` and `minimatch`. The backend reports the Drizzle Kit loader chain through `esbuild`. The registry proposed semver-major downgrades. Lockfiles were preserved and the development tools were reviewed separately from runtime dependencies. [Glob advisory](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) · [Minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249) · [esbuild advisory](https://github.com/advisories/GHSA-67mh-4wv8-2f99)
+
+A scoped scan searched the reachable history and current non-ignored files for common private-key and provider token markers, embedded Neon password URLs and exact matches to locally configured secret values. It returned zero matches. The actual .env files, private workbook and build artifacts were excluded from Git. JWT validation, bcrypt hashing, credentialed origin matching, CSRF, upload bounds, parameterized queries, safe errors and managed-asset cleanup were reviewed and exercised by the automated suite.
+
+### Release measurements
+
+| Measurement | Observed |
+| --- | --- |
+| Local production preview to visible login | 130.0–145.1 ms across five browser samples |
+| Default frontend JavaScript | 795,298 bytes across 31 chunks, 259,812 gzip bytes summed per chunk |
+| Default frontend CSS | 38,399 bytes across 10 files, 12,163 gzip bytes summed per file |
+| Backend output | 166,452 JavaScript bytes across 58 files, excluding dependencies |
+| Private workbook | 23,247 bytes, 10 companies and 323 products, median parse 17.9 ms across seven runs |
+| Synthetic workbook preview and confirm | 55 ms and 116 ms browser actions. Multipart request sizes 4,299 and 4,713 bytes |
+| Inventory and customer snapshot response bodies | 970 and 407 bytes in the two-user fixture |
+| Local product and customer search | 15.3 and 8.4 ms median, 18.5 and 10.1 ms p95. No requests during the measured local search loops |
+| Browser compression sample | Synthetic JPEG 1,121.3 KB to 188.8 KB WebP. File selection to decoded preview took 1,069.7 ms in one local run, including browser automation overhead |
+| Actual HTTPS fixture image GETs | 1 initial thumbnail and 1 first full-size view. 0 additional for warm search, repeat view, New Order, browser restart and compatible worker update |
+| Manual cached thumbnails | 8 GETs for 8 missing entries, with 4 peak concurrency. 588 response-body bytes across 6 saved thumbnails |
+| Workbox shell | 49 precache entries, 815.29 KiB in the default production build |
+
+These are local fixture measurements. Real ImageKit response headers, production latency, hosted multipart and Linux Sharp behavior remain deployment checks.

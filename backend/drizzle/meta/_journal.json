@@ -57,6 +57,27 @@
       "when": 1795955392069,
       "tag": "0007_order_status_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796126888933,
+      "tag": "0008_sequential_order_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796130355694,
+      "tag": "0009_product_image_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796131183676,
+      "tag": "0010_product_image_mutations",
+      "breakpoints": true
     }
   ]
 }

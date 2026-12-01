@@ -29,6 +29,8 @@ To replace the icon, save the approved artwork at the source path and regenerate
 
 Workbox precaches the application shell, compiled revisioned assets, and generated icons. Its navigation fallback covers the app’s routes, including the protected document route. APIs, order document payloads, Excel files, and mutations stay on the network. The document route still requests current data from the live API. Background mutation sync is disabled.
 
+The shell fallback also covers `/sync`, with the same protected session checks as other routes. Refresh data works on the account-scoped IndexedDB catalog and leaves Cache Storage alone. Data synchronization appears in mobile More and the desktop sidebar. Install App remains in Account.
+
 The existing Dexie database retains account-scoped inventory and customers. A verified in-memory session can browse synchronized catalogs while offline with stale-data notices. Cold starts still verify the session against the backend. Login, catalog edits, order and billing operations, Excel import, live history, and printable documents require the backend. Reconnection checks dataset revisions and only refreshes missing or changed snapshots.
 
 Logout clears private query and IndexedDB data via the existing cross-tab session flow. Protected routes unmount their forms and files. Public shell assets remain available, and the worker remains registered.
@@ -44,3 +46,9 @@ Use the production preview checks in [DEPLOYMENT.md](DEPLOYMENT.md) for browser 
 ## Phase 25 verification
 
 Production-preview testing covers the public precache, live order document access, waiting-worker update guards and catalog preservation. See [Integration test report](INTEGRATION_TEST_REPORT.md).
+
+## Product images
+
+The generated worker imports the dedicated image Cache First handler and retains the existing precache, navigation and activation behavior. Only approved ImageKit variants can be stored. Image caches survive compatible worker updates and remain separate from the public shell and IndexedDB metadata. An active thumbnail download guards activation and stops on cancellation, logout or connectivity loss. Logout clears image caches pending owner approval for retention. See [Image management](IMAGE_MANAGEMENT.md).
+
+Phase 25C repeated the built-worker and compatible update tests. The [deployment guide](DEPLOYMENT.md) includes post-release checks for an already installed app on Android, PC, iOS and iPadOS.

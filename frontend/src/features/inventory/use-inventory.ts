@@ -1,14 +1,17 @@
 import { liveQuery } from 'dexie';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { catalogCache } from '@/lib/db/cache';
 import { browseCachedInventory } from '@/lib/sync/repository';
 import { useCacheSync } from '@/lib/sync/service';
 import { useAuth } from '@/stores/auth';
 
-type InventoryRead = Awaited<ReturnType<typeof browseCachedInventory>>;
-
 export function useInventory(companyId: string, search: string, enabled = true) {
-  const [snapshot, setSnapshot] = useState<{ owner?: string; result: InventoryRead }>();
+  const read = useCallback(() => browseCachedInventory(companyId, search), [companyId, search]);
+  return useInventoryRead(read, enabled);
+}
+
+export function useInventoryRead<T>(read: () => Promise<T | { available: false }>, enabled = true, identity?: string) {
+  const [snapshot, setSnapshot] = useState<{ owner: string; identity?: string; result: T | { available: false } }>();
   const owner = useAuth((state) => state.user?.id);
   const status = useCacheSync((state) => state.status);
 
@@ -19,17 +22,17 @@ export function useInventory(companyId: string, search: string, enabled = true) 
     const subscription = liveQuery(() => catalogCache.sync_metadata.get('inventory')).subscribe({
       next: () => {
         const request = ++sequence;
-        void browseCachedInventory(companyId, search).then((result) => {
-          if (request === sequence) setSnapshot({ owner, result });
+        void read().then((result) => {
+          if (request === sequence) setSnapshot({ owner, identity, result });
         });
       },
-      error: () => setSnapshot({ owner, result: { available: false } }),
+      error: () => setSnapshot({ owner, identity, result: { available: false } }),
     });
     return () => {
       sequence++;
       subscription.unsubscribe();
     };
-  }, [owner, companyId, search, status, enabled]);
+  }, [owner, read, status, enabled, identity]);
 
-  return enabled && snapshot && snapshot.owner === owner ? snapshot.result : undefined;
+  return enabled && snapshot && snapshot.owner === owner && snapshot.identity === identity ? snapshot.result : undefined;
 }

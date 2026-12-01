@@ -1,15 +1,15 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, type Ref } from 'react';
 import { Button } from './button';
 
-export function ConfirmationDialog({ trigger, title, message, confirmLabel, onConfirm }: {
-  trigger: string;
+type PromptProps = {
   title: string;
   message: string;
   confirmLabel: string;
   onConfirm: () => void;
-}) {
+};
+
+export function ConfirmationDialog({ trigger, ...prompt }: PromptProps & { trigger: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const id = useId();
   return (
     <>
       <Button onClick={() => {
@@ -17,7 +17,17 @@ export function ConfirmationDialog({ trigger, title, message, confirmLabel, onCo
         dialog.current.returnValue = '';
         dialog.current.showModal();
       }}>{trigger}</Button>
-      <dialog ref={dialog} className="confirmation-dialog" aria-labelledby={`${id}-title`}
+      <ConfirmationPrompt ref={dialog} {...prompt} />
+    </>
+  );
+}
+
+export function ConfirmationPrompt({ ref, title, message, confirmLabel, confirmClass, onConfirm }: PromptProps & {
+  ref: Ref<HTMLDialogElement>;
+  confirmClass?: string;
+}) {
+  const id = useId();
+  return <dialog ref={ref} className="confirmation-dialog" aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-message`} onClose={(event) => {
           if (event.currentTarget.returnValue === 'confirm') onConfirm();
         }}>
@@ -25,9 +35,7 @@ export function ConfirmationDialog({ trigger, title, message, confirmLabel, onCo
         <p id={`${id}-message`}>{message}</p>
         <form method="dialog" className="dialog-actions">
           <Button type="submit" value="cancel" autoFocus>Cancel</Button>
-          <Button type="submit" value="confirm">{confirmLabel}</Button>
+          <Button className={confirmClass} type="submit" value="confirm">{confirmLabel}</Button>
         </form>
-      </dialog>
-    </>
-  );
+      </dialog>;
 }

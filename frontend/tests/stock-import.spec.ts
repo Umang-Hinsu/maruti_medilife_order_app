@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import type { Page } from '@playwright/test';
-import { expect, test } from './browser-test';
+import { expect, test, waitForDataSync } from './browser-test';
 
 const fixtureRequire = createRequire(new URL('../../backend/package.json', import.meta.url));
 const workbook = (replacement = false) => {
@@ -25,7 +25,7 @@ async function signIn(page: Page) {
   await page.locator('#password').fill('test-only password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Stock import' })).toBeVisible();
-  await expect(page.locator('.cache-sync summary')).toHaveText('Cache status');
+  await waitForDataSync(page);
 }
 
 async function choose(page: Page, buffer = workbook(), name = 'Daily Stock.XLS') {
@@ -134,8 +134,9 @@ test('two users share imported inventory, customer, order and billing changes th
       const bytes = (await response.body()).length;
       metrics[label] = { bytes, sql: Number(response.headers()['x-fixture-sql-statements']) };
     }
-    await other.getByRole('combobox', { name: 'Select customer' }).selectOption({ label: 'Integration Store \u00b7 Original integration address' });
+    await other.getByRole('list', { name: 'Matching customers' }).getByRole('button', { name: /Integration Store/ }).click();
     await other.getByRole('button', { name: 'Add Available Stock' }).click();
+    await other.getByRole('button', { name: 'Add to order' }).click();
     await secondary.setOffline(true);
     await expect(other.getByRole('button', { name: 'Confirm order' })).toBeDisabled();
     await secondary.setOffline(false);
@@ -159,8 +160,11 @@ test('two users share imported inventory, customer, order and billing changes th
     await billing.getByRole('button', { name: 'Confirm billed status' }).click();
     await expect(other.getByText('Order marked as billed.')).toBeVisible();
     expect(await count(other)).toBe(2);
+    await other.getByRole('button', { name: 'Order actions', exact: true }).click();
     await other.getByRole('link', { name: 'Edit order' }).click();
-    await other.getByLabel('Quantity for Available Stock').fill('2');
+    await other.getByRole('button', { name: 'Edit quantity for Available Stock' }).click();
+    await other.getByRole('dialog', { name: 'Edit product quantity' }).getByLabel('Quantity', { exact: true }).fill('2');
+    await other.getByRole('button', { name: 'Update quantity' }).click();
     await other.getByRole('button', { name: 'Save changes' }).click();
     await expect(other.getByText('External billing reconciliation required in PharmaCare.')).toBeVisible();
     await expect.poll(() => count(other)).toBe(1);
@@ -168,6 +172,7 @@ test('two users share imported inventory, customer, order and billing changes th
     await billing.getByLabel('Reason').fill('Test external adjustment completed');
     await billing.getByRole('button', { name: 'Confirm acknowledgement' }).click();
     await expect(other.getByText('External reconciliation acknowledged.')).toBeVisible();
+    await other.getByRole('button', { name: 'Order actions', exact: true }).click();
     await other.getByRole('button', { name: 'Cancel order', exact: true }).click();
     await other.getByRole('button', { name: 'Confirm cancellation' }).click();
     await expect(other.getByText('Cancelled', { exact: true })).toBeVisible();

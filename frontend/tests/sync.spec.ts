@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './browser-test';
+import { expect, test, waitForDataSync } from './browser-test';
 
 const snapshotPath = (dataset: string) => `**/api/v1/${dataset}/snapshot`;
 const versionPath = '**/api/v1/sync/version';
@@ -11,7 +11,7 @@ const signIn = async (page: Page, username = 'browser-active') => {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 };
-const ready = (page: Page) => expect(page.locator('.cache-sync summary')).toHaveText('Cache status');
+const ready = waitForDataSync;
 const requests = (page: Page) => {
   const paths: string[] = [];
   page.on('request', (request) => {
@@ -31,6 +31,141 @@ async function run<K extends Action>(page: Page, name: K, ...args: Parameters<Fi
   }, { name, args });
 }
 
+const syncHeading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
+const openSync = (page: Page) => page.getByRole('navigation', { name: 'Desktop navigation' })
+  .getByRole('link', { name: 'Data synchronization', exact: true }).click();
+
+test('centralizes responsive sync controls and displays verified local counts and times', async ({ page }, info) => {
+  const calls = requests(page);
+  let begin!: () => void;
+  const startup = new Promise<void>((resolve) => { begin = resolve; });
+  await page.route(versionPath, async (route) => { await startup; await route.continue(); });
+  await page.setViewportSize({ width: 390, height: 850 });
+  try {
+    await signIn(page);
+    await expect(page.getByText('Cache status', { exact: true })).toHaveCount(0);
+    const nav = page.getByRole('navigation', { name: 'Mobile navigation' });
+    await expect(nav.getByRole('link')).toHaveCount(4);
+    await nav.getByRole('button', { name: 'More' }).click();
+    const more = page.getByRole('navigation', { name: 'More features' });
+    await expect(more.getByText(/install app/i)).toHaveCount(0);
+    await more.getByRole('link', { name: 'Data synchronization' }).click();
+    await expect(page).toHaveURL(/\/sync$/);
+    await expect(syncHeading(page, 'Synchronizing data')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Synchronizing data' })).toBeDisabled();
+    await expect(page.getByText('Active products', { exact: true })).toHaveCount(0);
+  } finally {
+    begin();
+  }
+  await expect(syncHeading(page, 'All data up to date')).toBeVisible();
+  const inventory = page.getByRole('region', { name: 'Inventory' });
+  const customers = page.getByRole('region', { name: 'Customers' });
+  await expect(inventory.getByText('Active products').locator('..').locator('dd')).toHaveText('2');
+  await expect(inventory.getByText('Active companies').locator('..').locator('dd')).toHaveText('1');
+  await expect(customers.getByText('Active customers').locator('..').locator('dd')).toHaveText('1');
+  await expect(inventory.getByText('Last synchronized').locator('..').locator('time')).toBeVisible();
+  await expect(customers.getByText('Last synchronized').locator('..').locator('time')).toBeVisible();
+  await expect(page.getByText('Last successful version check', { exact: false })).toBeVisible();
+  expect([...calls].sort()).toEqual([...apiPaths].sort());
+  for (const width of [320, 360, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    if (width === 390 || width === 1440) await page.screenshot({ path: info.outputPath(`data-sync-${width}.png`) });
+  }
+  await expect(page.getByRole('navigation', { name: 'Desktop navigation' }).getByRole('link', { name: 'Data synchronization' }))
+    .toHaveAttribute('aria-current', 'page');
+});
+
+test('deduplicates manual checks, preserves downloads and labels an expired check without polling', async ({ page }) => {
+  await page.clock.install();
+  await signIn(page);
+  await ready(page);
+  await openSync(page);
+  await expect(syncHeading(page, 'All data up to date')).toBeVisible();
+  const inventory = page.getByRole('region', { name: 'Inventory' });
+  const download = inventory.getByText('Last snapshot download').locator('..').locator('time');
+  const downloadedAt = await download.getAttribute('datetime');
+  const lastCheck = page.getByText('Last successful version check').locator('time');
+  const checkedAt = await lastCheck.getAttribute('datetime');
+  await page.evaluate(async () => {
+    const cache = await caches.open('fixture-unrelated');
+    await cache.put('/fixture-only', new Response('test fixture'));
+  });
+  const calls = requests(page);
+  const freshness = await page.evaluate(async () => {
+    const module = '/src/lib/sync/service.ts';
+    return (await import(module) as typeof import('../src/lib/sync/service')).syncFreshnessMs;
+  });
+  await page.clock.fastForward(freshness + 100);
+  await expect(syncHeading(page, 'Data needs refreshing')).toBeVisible();
+  expect(calls).toEqual([]);
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(versionPath, async (route) => { await waiting; await route.continue(); });
+  const refresh = page.getByRole('button', { name: 'Refresh data' });
+  await refresh.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  try {
+    await expect(page.getByRole('button', { name: 'Synchronizing data' })).toBeDisabled();
+    await expect.poll(() => calls).toEqual(['/sync/version']);
+  } finally {
+    release();
+  }
+  await expect(syncHeading(page, 'All data up to date')).toBeVisible();
+  await expect(download).toHaveAttribute('datetime', downloadedAt!);
+  await expect(lastCheck).not.toHaveAttribute('datetime', checkedAt!);
+  expect(calls).toEqual(['/sync/version']);
+  expect(await page.evaluate(async () => (await (await caches.open('fixture-unrelated')).match('/fixture-only'))?.text())).toBe('test fixture');
+  await page.clock.fastForward(freshness + 100);
+  await expect(syncHeading(page, 'Data needs refreshing')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(syncHeading(page, 'All data up to date')).toBeVisible();
+  expect(calls).toEqual(['/sync/version', '/sync/version']);
+  await expect(download).toHaveAttribute('datetime', downloadedAt!);
+});
+
+test('reports offline, backend failure and partial success while preserving valid inventory', async ({ page, context }) => {
+  await signIn(page);
+  await ready(page);
+  await openSync(page);
+  const refresh = page.getByRole('button', { name: 'Refresh data' });
+  const inventory = page.getByRole('region', { name: 'Inventory' });
+  const customers = page.getByRole('region', { name: 'Customers' });
+  await expect(syncHeading(page, 'All data up to date')).toBeVisible();
+  await context.setOffline(true);
+  await expect(syncHeading(page, 'You are offline')).toBeVisible();
+  await expect(refresh).toBeDisabled();
+  await expect(inventory.getByText('Active products')).toBeVisible();
+  await context.setOffline(false);
+  await expect(syncHeading(page, 'All data up to date')).toBeVisible();
+  await page.route(versionPath, (route) => route.abort('failed'));
+  await refresh.click();
+  await expect(syncHeading(page, 'Synchronization failed')).toBeVisible();
+  await expect(page.getByText('The server could not be reached.', { exact: false })).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  const base = await run(page, 'inspect');
+  const paths = requests(page);
+  await page.route(versionPath, (route) => route.fulfill({ json: { data: { inventoryRevision: '1', customerRevision: '1' } } }));
+  await page.route(snapshotPath('inventory'), (route) => route.fulfill({ status: 503 }));
+  await page.route(snapshotPath('customers'), (route) => route.fulfill({ json: { data: {
+    customerRevision: '1', snapshotAt: new Date().toISOString(), customers: [],
+  } } }));
+  await refresh.click();
+  await expect(syncHeading(page, 'Synchronization failed')).toBeVisible();
+  await expect(inventory.getByText('Synchronization failed', { exact: true })).toBeVisible();
+  await expect(customers.getByText('Up to date', { exact: true })).toBeVisible();
+  await expect(customers.getByText('Active customers').locator('..').locator('dd')).toHaveText('0');
+  expect((await run(page, 'inspect')).products).toEqual(base.products);
+  expect([...paths].sort()).toEqual([...apiPaths].sort());
+  await page.route(snapshotPath('inventory'), (route) => route.fulfill({ json: { data: {
+    inventoryRevision: '1', snapshotAt: new Date().toISOString(), companies: [], products: [],
+  } } }));
+  paths.length = 0;
+  await refresh.click();
+  await expect(syncHeading(page, 'All data up to date')).toBeVisible();
+  await expect(inventory.getByText('Active products').locator('..').locator('dd')).toHaveText('0');
+  expect(paths).toEqual(['/sync/version', '/inventory/snapshot']);
+});
+
 test('initial sync, reuse and indexed search use the real backend contracts', async ({ page, context }) => {
   const calls = requests(page);
   let exposedHeaders: string | undefined;
@@ -44,12 +179,12 @@ test('initial sync, reuse and indexed search use the real backend contracts', as
   expect(exposedHeaders).toContain('ETag');
   expect([...calls].sort()).toEqual([...apiPaths].sort());
   const stored = await run(page, 'inspect');
-  expect(stored.version).toBe(3);
+  expect(stored.version).toBe(4);
   expect(stored.products).toHaveLength(2);
   expect(stored.customers).toHaveLength(1);
   expect(stored.metadata).toHaveLength(3);
   expect(stored.products.find((row) => row.name === 'Zero Stock')).toMatchObject({ stockQuantity: 0, mrp: '12.30', imagePath: 'images/zero.png' });
-  expect(stored.metadata.find((row) => row.key === 'inventory')).toMatchObject({ etag: expect.stringMatching(/inventory-v1-0/) });
+  expect(stored.metadata.find((row) => row.key === 'inventory')).toMatchObject({ etag: expect.stringMatching(/inventory-v3-0/) });
   const found = await run(page, 'search');
   expect(found.wrongCompany).toMatchObject({ available: true, data: [] });
   expect(found.product).toMatchObject({ available: true, data: { name: 'Zero Stock' } });
@@ -80,7 +215,7 @@ test('valid 304 keeps rows and incomplete rows trigger an unconditional replacem
   });
   await run(page, 'revalidateInventory');
   await run(page, 'reload');
-  expect(seen).toEqual([{ status: 304, etag: 'W/"inventory-v1-0"' }]);
+  expect(seen).toEqual([{ status: 304, etag: 'W/"inventory-v3-0"' }]);
   await run(page, 'corruptInventory');
   await run(page, 'reload');
   expect(seen[1]).toEqual({ status: 200, etag: undefined });
@@ -179,7 +314,7 @@ test('reconnect checks revisions and a late snapshot cannot repopulate the cache
   await ready(page);
   const calls = requests(page);
   await context.setOffline(true);
-  await expect(page.locator('.cache-sync summary')).toContainText('may be outdated');
+  await expect(page.getByText('Device is offline.', { exact: false })).toBeVisible();
   await context.setOffline(false);
   await ready(page);
   expect(calls).toEqual(['/sync/version']);
@@ -252,5 +387,6 @@ test('unavailable IndexedDB keeps sign-in usable and reports the cache failure',
     Object.defineProperty(window, 'indexedDB', { configurable: true, value: undefined });
   });
   await signIn(page);
-  await expect(page.locator('.cache-sync summary')).toContainText('Browser cache is unavailable');
+  await page.getByRole('navigation', { name: 'Desktop navigation' }).getByRole('link', { name: 'Data synchronization' }).click();
+  await expect(page.getByText('Local storage is unavailable.', { exact: false })).toBeVisible();
 });

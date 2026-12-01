@@ -55,7 +55,8 @@ export function createCatalogRouter(auth: AuthService, catalog: CatalogStore) {
     if (!id.success || !body.success) return error(res, 400, 'INVALID_IMAGE_PATH', 'Provide a valid product UUID and a safe image path or null.');
     const result = await catalog.updateImage(id.data, body.data.imagePath);
     if (!result) return error(res, 404, 'PRODUCT_NOT_FOUND', 'Product was not found.');
-    res.json({ data: result });
+    if (result.kind === 'managed') return error(res, 409, 'MANAGED_IMAGE_REQUIRES_IMAGE_WORKFLOW', 'Use the managed image workflow for this product.');
+    res.json({ data: result.data });
   });
 
   router.get('/inventory/version', async (_req, res) => {

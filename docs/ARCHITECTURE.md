@@ -50,6 +50,8 @@ The login form uses the existing cookie client, validates input with React Hook 
 
 One nested AppLayout is mounted below the authentication guard and persists across business routes. Shared navigation configuration feeds the desktop sidebar and the mobile bottom bar, including a More panel. Navigation uses React Router route matching and does not initiate data requests. CSS switches navigation at 64rem and applies device safe areas. The account menu, connection banner and shared page primitives use the existing auth and API state.
 
+The protected `/sync` page reads validated IndexedDB metadata and the latest session revision-check outcome from the existing synchronization service. It makes no backend requests on mount. Its manual refresh uses the same version check, deduplication, dataset recovery and atomic commits as automatic synchronization. Browser reachability and server reachability are shown separately. The Product images panel reads actual Cache Storage entries and its thumbnail queue uses the existing worker.
+
 ## Phase 16 authenticated cache synchronization
 
 On verified authentication, the app checks the combined backend revision endpoint and replaces only the missing or stale dataset in Dexie. Revision checks, snapshot replacements and partial mutation updates are transactional. The account owner epoch, browser abort signals and tab notifications prevent delayed requests from crossing session boundaries. See SYNC.md for the data fields, request counts and local prefix queries.
@@ -60,7 +62,7 @@ The protected home route lazy-loads the dashboard feature. One account-scoped Ta
 
 ## Phase 18 product browsing
 
-The lazy product route shares one data flow across desktop and mobile. Dexie metadata changes trigger owner-scoped local reads. Product images resolve only against the configured browser-accessible base. Image path changes pass through the centralized Axios client and the Phase 16 revision-aware cache update. Browsing does not read product lists from the backend.
+The lazy product route shares one data flow across desktop and mobile. Dexie metadata changes trigger owner-scoped local reads. The frontend resolves legacy paths against its configured static base and managed variants from the versioned inventory metadata. The Express API validates and sends bytes directly to ImageKit. Neon stores image metadata and a durable operation journal, while IndexedDB stores the product reference, version and timestamp. Phase 25B.3 imports an exact-endpoint Cache First handler into the existing Workbox worker. Separate stable Cache Storage caches hold validated thumbnails and on-demand full-size variants. Product reads and Excel imports make no provider calls. See [Image management](IMAGE_MANAGEMENT.md).
 
 ## Phase 19 customers
 

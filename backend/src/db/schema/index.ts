@@ -11,3 +11,4 @@ export * from './stock-imports.js';
 export * from './stock-movements.js';
 export * from './inventory-state.js';
 export * from './auth.js';
+export * from './product-image-mutations.js';

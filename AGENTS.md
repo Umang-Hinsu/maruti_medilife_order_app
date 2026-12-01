@@ -53,9 +53,13 @@ Create REQUIREMENTS.md, ARCHITECTURE.md, DATABASE.md, EXCEL_IMPORT.md, BACKEND.m
 - Order creation, editing, cancellation and reconciliation require a live API call. Use IndexedDB for inventory and customer caches only.
 - Deduct stock on confirmation and price each line as quantity × MRP. Pending and billed orders may be edited or cancelled. Billed changes require external reconciliation.
 - Lock the inventory revision row first for stock mutations. Store mutation idempotency results in PostgreSQL.
+- Use the PostgreSQL `order_number_seq` default for new order numbers. Keep UUIDs for routes and relationships. Preserve issued numbers and allow gaps from failed transactions.
 - Track confirmed imports separately from inventory revision. Require an explicit, audited decision before restoring ambiguous deductions from before the latest import.
 - Record billed and reopened transitions with actor, timestamp, revision and billing reference. These transitions leave stock alone. Use the cancellation API for stock restoration.
 - PharmaCare handles external billing. Application order documents identify themselves separately. An authenticated user must acknowledge completed external reconciliation before clearing its flag.
+- Order entry searches active customers by Party Name in IndexedDB. Create customers from Customers and retain the historical customer snapshot on order edits.
+- Confirm local line changes through the quantity dialog. Merge repeated products by UUID and keep existing order item MRP snapshots. Review synchronized changes before confirming. Only the backend can authorize stock deductions and cross-import restorations.
+- Keep mobile order cards and desktop table rows focused on opening Order Details. Keep reconciliation visible, load status history on demand, and reuse the existing online billing and cancellation flows.
 
 ## Customer rules
 
@@ -73,6 +77,8 @@ Create REQUIREMENTS.md, ARCHITECTURE.md, DATABASE.md, EXCEL_IMPORT.md, BACKEND.m
 - Keep separate persistent inventory and customer revisions. Verify cache freshness with the combined version endpoint and download only missing or changed snapshots.
 - Keep snapshot installs and delta revision checks atomic in IndexedDB. Discard older responses and clear account-scoped caches and auth state across tabs on logout.
 - Use IndexedDB for inventory and customers. Online order and billing operations always use the API.
+- Put catalog synchronization status and manual refresh on the protected `/sync` screen. Keep operational warnings and import-specific results visible where they occur. Add Data synchronization to mobile More and the desktop sidebar. Keep PWA installation in Account.
+- Keep manual image downloads and image cache clearing separate from inventory and customer refresh. See docs/IMAGE_MANAGEMENT.md.
 
 ## Frontend stage
 
@@ -109,3 +115,18 @@ If a design reference is missing or unclear, report it instead of inventing a re
 - Preserve the approved app icon source. Regenerate derivatives with `npm run generate:icons` from `frontend/`.
 - Precache the public shell only. Keep service worker caches free of authenticated API responses, documents and uploads. Never queue offline mutations.
 - Keep update activation user-initiated while the app is open. Protect dirty forms and unresolved writes. Preserve IndexedDB on update and retain the existing cross-tab logout policy.
+
+## Product images
+
+- Phase 25B.1 adds backend-only ImageKit storage helpers and product metadata. Preserve legacy paths and keep provider IDs and credentials out of client responses. Keep image mutations online and use a persistent mutation ID, expected image version and a durable cleanup journal. Keep persistent image files in the dedicated PWA caches.
+- Require a decoded, still WebP of at most 300 KB and 1200 × 1200 pixels for managed upload. Use server-generated immutable paths and verify managed ownership before deleting by file ID.
+
+- Product list and details use the verified IndexedDB inventory cache. Keep image viewing separate from details navigation and catalog fields read-only.
+- Preview and compress one JPG, JPEG, PNG or WebP up to 5 MB in memory. Require explicit submission and confirmation for replacement or removal. Preserve the legacy path endpoint for legacy references.
+- Use the existing Workbox service worker for approved public ImageKit image caching. Preserve compatible image caches across inventory updates and app releases. Clear image caches at logout until the owner approves retention. See docs/IMAGE_MANAGEMENT.md.
+
+## Release approval gate
+
+- Verify existing production project IDs, roots, URLs and plan, Neon target and migration journal, recovery point and hosted environment before a production release.
+- Keep regression mutations on disposable databases and mocked or separately authorized isolated image storage. Production smoke tests use existing records and read-only business flows.
+- Obtain explicit approval before production migrations, any push that triggers production deployments, or backend and frontend deployment. Use the ordered sequence in docs/PRODUCTION_READINESS.md.

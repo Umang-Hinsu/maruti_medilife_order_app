@@ -53,7 +53,7 @@ it('requires authentication and supports a conditional empty snapshot', async ()
   const response = await get('/inventory/snapshot').set('Origin', origin).expect(200)
     .expect('Access-Control-Expose-Headers', 'ETag').expect('Cache-Control', 'private, no-store');
   expect(response.body.data).toMatchObject({ inventoryRevision: '0', companies: [], products: [] });
-  expect(response.headers.etag).toBe('W/"inventory-v1-0"');
+  expect(response.headers.etag).toBe('W/"inventory-v3-0"');
   await get('/inventory/snapshot').set('If-None-Match', `"old", ${response.headers.etag}`).expect(304)
     .expect('ETag', response.headers.etag).expect('Cache-Control', 'private, no-store');
   await request(app).get(root + '/inventory/snapshot').set('If-None-Match', response.headers.etag).expect(401);
@@ -108,7 +108,8 @@ it('filters products by literal case-insensitive name, packing, company, stock a
 });
 
 it('validates images, serializes changes and returns snapshots consistent with their revision', async () => {
-  for (const bad of ['https://example.com/image.png', '//example.com/path', '../a', 'a/../b', 'a/%2e%2e/b', 'a\\b', 'a?b', 'x'.repeat(513)]) {
+  for (const bad of ['https://example.com/image.png', '//example.com/path', '../a', 'a/../b', 'a/%2e%2e/b', 'a\\b', 'a?b', 'x'.repeat(513),
+    'maruti-medilife/products/example.webp', '/fixture/maruti-medilife-test/products/example.webp']) {
     await image(firstId, bad).expect(400);
   }
   await image(randomUUID(), 'assets/missing.png').expect(404);
@@ -123,9 +124,9 @@ it('validates images, serializes changes and returns snapshots consistent with t
   expect(snap.products.find(({ id }: { id: string }) => id === secondId).imagePath)
     .toBe(Number(snap.inventoryRevision) >= Number(right.body.data.inventoryRevision) ? '/assets/zinc.png' : null);
   await image(firstId, 'assets/apple.png').expect(200)
-    .expect(({ body }) => expect(body.data.inventoryRevision).toBe('2'));
+    .expect(({ body }) => expect(body.data).toMatchObject({ inventoryRevision: '2', imageVersion: '1' }));
   await image(secondId, null).expect(200)
-    .expect(({ body }) => expect(body.data).toMatchObject({ imagePath: null, inventoryRevision: '3' }));
+    .expect(({ body }) => expect(body.data).toMatchObject({ imagePath: null, inventoryRevision: '3', imageVersion: '2' }));
   const version = await get('/inventory/version').expect(200);
   const updated = await get('/inventory/snapshot').set('If-None-Match', 'W/"inventory-v1-0"').expect(200);
   expect(updated.body.data).toMatchObject({ inventoryRevision: '3', snapshotAt: version.body.data.updatedAt });
@@ -177,3 +178,31 @@ it.skipIf(!existsSync(workbookFile))('serves the actual workbook catalog below t
   console.info('Phase 12 real inventory snapshot bytes', bytes);
 });
 
+
+it('serializes managed metadata without exposing provider IDs and protects it from the legacy endpoint', async () => {
+  const [company] = await db.insert(schema.companies).values({ name: 'Isolated image fixture' }).returning();
+  const id = randomUUID();
+  const route = '/products/' + id;
+  const imageUrl = `https://ik.imagekit.io/fixture/maruti-medilife/products/${id}/${randomUUID()}.webp`;
+  await db.insert(schema.products).values({
+    id, companyId: company.id, name: 'Managed image fixture', packing: 'Box', reportedClosing: 4, stockQuantity: 4, mrp: '2.50',
+    imageUrl, imageFileId: 'abcdef0123456789abcdef01',
+    imageVersion: 3n, imageUpdatedAt: new Date('2026-12-01T05:00:00Z'),
+  });
+  const detail = await get(route).expect(200);
+  expect(detail.body.data).toMatchObject({ imagePath: null, imageUrl, imageVersion: '3', imageUpdatedAt: '2026-12-01T05:00:00.000Z' });
+  expect(detail.body.data).not.toHaveProperty('imageFileId');
+  const snapshot = await get('/inventory/snapshot').expect(200);
+  const row = snapshot.body.data.products.find((product: { id: string }) => product.id === id);
+  expect(row).toMatchObject({ imagePath: null, imageUrl, imageVersion: '3' });
+  expect(row).not.toHaveProperty('imageFileId');
+  const before = await get('/inventory/version').expect(200);
+  await image(id, null).expect(409)
+    .expect(({ body }) => expect(body.error.code).toBe('MANAGED_IMAGE_REQUIRES_IMAGE_WORKFLOW'));
+  await image(id, 'legacy/replacement.png').expect(409);
+  await request(app).patch(root + route + '/image').set('Authorization', `Bearer ${token}`)
+    .send({ imagePath: null, imageFileId: 'abcdef0123456789abcdef02', imageUrl }).expect(400);
+  await request(app).post(root + route + '/image').set('Authorization', `Bearer ${token}`).expect(403);
+  await request(app).delete(root + route + '/image').set('Authorization', `Bearer ${token}`).expect(403);
+  await get('/inventory/version').expect(200, before.body);
+});

@@ -69,3 +69,15 @@ External invoice generation, discounts and tax remain open. The application reco
 ## Phase 25 order status constraint
 
 Migration `0007_order_status_integrity.sql` restricts `orders.status` to `PENDING_BILLING`, `BILLED`, and `CANCELLED`. Verify stored statuses before migration. PGlite runs validate the constraint, and the migration sequence also passed on temporary Neon.
+
+## Sequential order numbers
+
+Migration `0008_sequential_order_numbers.sql` changes the existing unique `orders.order_number` default from a UUID-derived string to `ORD-` followed by the next value of `public.order_number_seq`. The bigint sequence starts at 1, increments by 1, caches one value and never cycles. Formatting pads to six digits and keeps all digits above 999999. Order UUIDs and all references stay intact.
+
+The migration locks `orders` while changing the default and seeding the sequence. It leaves issued numbers intact, skips 32-character legacy UUID suffixes, and advances past the greatest supported existing sequential number only when necessary. The existing unique constraint still applies. Reapplying the migration cannot rewind the sequence past allocated values. Sequence allocations survive transaction rollback, so gaps are expected and are never filled.
+
+## Product image metadata
+
+Migration `0009_product_image_metadata.sql` adds nullable `image_url`, `image_file_id` and `image_updated_at` plus bigint `image_version` with default 0. It keeps `image_path`, existing UUIDs and their references. A managed image requires a unique provider ID, HTTPS URL, positive version and update timestamp. It occupies the image association in place of a legacy path. The legacy path mutation increments the image version only when the path changes, including removal. Excel import updates stock, MRP and activity without changing image fields. Returning products retain their association.
+
+Migration `0010_product_image_mutations.sql` adds the persistent image mutation journal. It stores the caller, product, payload hash, intended immutable path, committed result or failure, cleanup reference and lease. The product assignment, inventory revision and journal result commit together under the inventory lock. Only provider references and metadata are persisted.

@@ -22,8 +22,8 @@ Build an installable, responsive PWA for a pharmaceutical distribution business.
 ## 4. Product catalog and images
 - Browse and search products and companies; view current stock and MRP from imported data.
 - Product image path is configured once and changed rarely. Daily imports must not overwrite existing image configuration.
-- Confirm image naming convention, mapping, hosting and mobile access. A local Windows path is not directly accessible from a remote mobile browser.
-- Proposed: use a placeholder when an image is missing.
+- Browse product thumbnails and read-only details from IndexedDB. Missing or failed images use a placeholder. A separate full-screen viewer supports touch and desktop zoom.
+- Both authenticated users can add, replace and remove approved product images online. Preview one JPG, JPEG, PNG or WebP up to 5 MB and compress it to still WebP no larger than 1200 × 1200 or 300 KB. Confirm replacement and removal, enforce the saved image version and preserve images through stock imports. See [Image management](IMAGE_MANAGEMENT.md).
 
 ## 5. Orders and billing
 
@@ -91,6 +91,8 @@ The responsive sign-in form uses username and password for manually provisioned 
 
 ## Responsive navigation
 
+Data synchronization is available from mobile More and the desktop sidebar. Install App remains in Account. Inventory and customer counts, freshness and a single Refresh data action are shown on the protected sync page. Normal screens retain contextual warnings and Stock import retains its progress and results. Product image download and clearing use the same screen with separate controls. Daily inventory refresh preserves unchanged cached images.
+
 Authenticated mobile and desktop users can reach all existing business routes and sign out through the account menu. The current shell switches to the desktop sidebar at 64rem. Placeholder content provides the three dashboard summary labels only. Final layout and navigation styling require the approved Figma references.
 
 ## Local inventory and customer cache
@@ -103,7 +105,7 @@ The default view shows all-time Total Bills, Pending Billing and Billed from the
 
 ## Products and companies
 
-The Products screen uses active inventory from the verified user's cache. Company options are dynamic. Search and company selection run locally. Stock, packing and MRP are read-only, and zero quantities remain visible. Authenticated users can update a product's relative image path online. ProductLedger.XLS remains the only external inventory source.
+The Products screen uses active inventory from the verified user's cache. Company options are dynamic. Search and company selection run locally. Stock, packing and MRP are read-only, and zero quantities remain visible. Product details and image previews are available under the protected product route. Existing image references are retained. ProductLedger.XLS remains the only external inventory source.
 
 ## Customer management
 
@@ -111,9 +113,15 @@ The customer screen supports manual creation, edits, soft deactivation and resto
 
 ## Order entry and editing
 
+New orders receive a unique PostgreSQL sequence number with the `ORD-` prefix and at least six digits, starting at `ORD-000001` on a fresh sequence. Existing numbers stay assigned to their orders across editing, billing and cancellation. Gaps are acceptable. UUIDs remain the internal identifiers, and external PharmaCare bill numbers remain separate.
+
 Orders require live confirmation. Active products and customers come from the authenticated local cache. Pending and billed orders can be edited. Cancelled orders remain available as historical records. Historical MRP and customer snapshots are preserved. A cross-import stock reduction can require an explicit, audited restoration decision. An uncertain request can be retried in memory with the same mutation ID and payload.
 
+Order entry uses one searchable active customer list with case-insensitive Party Name matching and optional address. Customers are created from Customers. Adding or editing a product opens a local quantity dialog. Quantities are positive whole numbers within the backend integer limit and the applicable stock allowance. Repeated product UUIDs share one line. A new order can add only the available stock minus its current line quantity. For edits, the backend checks the requested increase above the saved line quantity and uses the import generation and recorded deductions to assess reductions. Synchronized stock and prices can block confirmation until the draft is reviewed. The server validates stock and pricing again in its confirmation transaction.
+
 ## Billing and order history
+
+Orders and Billing use clickable mobile cards and compact desktop tables. Orders has status filtering and debounced server search. Advanced filters open in a dialog. Billing uses Pending and Billed tabs and links to cancelled orders requiring reconciliation. Order Details presents saved customer and product information, confirmed totals, and actions appropriate to the status. Pending orders emphasize Mark as billed. Billed and cancelled orders emphasize the saved document. Edit, cancellation, reopening and status history are available from the overflow menu when applicable. Reconciliation remains visible on the detail page until acknowledged.
 
 History is paginated and uses recorded customer and product snapshots. Billing records external PharmaCare work and does not adjust stock. Billed orders may be reopened for billing. Confirmed external corrections can be acknowledged with a reason, including on flagged cancelled orders. Billing never creates a tax invoice, and all mutations use the live API.
 

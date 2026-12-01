@@ -133,13 +133,7 @@
   .mobile-nav { display: none; }
 }
 
-.cache-sync {
-  margin-block-start: 0.5rem;
-  margin-inline: max(var(--space-page), var(--safe-left)) max(var(--space-page), var(--safe-right));
-}
-.cache-sync summary { width: fit-content; padding-block: 0.75rem; cursor: pointer; }
-.cache-sync p { margin-block-end: 0.5rem; }
-.app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route)) {
+.app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route, .data-sync-page)) {
   color-scheme: light;
   --surface: #fff;
   --text: #18345a;
@@ -149,13 +143,13 @@
   color: var(--text);
   background: var(--surface);
 }
-.app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route)) .shell-brand { display: inline-flex; align-items: center; gap: 0.55rem; }
-.app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route)) .shell-brand svg { display: block; color: #087aff; flex: none; }
+.app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route, .data-sync-page)) .shell-brand { display: inline-flex; align-items: center; gap: 0.55rem; }
+.app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route, .data-sync-page)) .shell-brand svg { display: block; color: #087aff; flex: none; }
 
 
 @media (min-width: 64rem) {
-  .app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route)) { background: #f5f9fd; }
-  .app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route)) .shell-header { background: #fff; }
-  .app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route)) .desktop-sidebar { background: #103f72; color: #fff; }
-  .app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route)) .desktop-sidebar [aria-current="page"] { background: #1263b9; }
+  .app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route, .data-sync-page)) { background: #f5f9fd; }
+  .app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route, .data-sync-page)) .shell-header { background: #fff; }
+  .app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route, .data-sync-page)) .desktop-sidebar { background: #103f72; color: #fff; }
+  .app-shell:has(:is(.dashboard-page, .inventory-page, .customers-page, .order-page, .import-page, .document-route, .data-sync-page)) .desktop-sidebar [aria-current="page"] { background: #1263b9; }
 }

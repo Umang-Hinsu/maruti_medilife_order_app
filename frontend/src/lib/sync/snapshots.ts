@@ -1,5 +1,6 @@
 import { api } from '@/lib/api/client';
 import type { Dataset } from '@/lib/db/cache';
+import { cacheableVariant, invalidateProductImages } from '@/lib/pwa/image-cache';
 import { customerSnapshotSchema, inventorySnapshotSchema, older } from './contracts';
 import { db, indexName, markStale, putMetadata, requiredRevision, scopeFields, scoped, validMetadata, type SyncContext } from './storage';
 
@@ -39,14 +40,22 @@ export async function synchronizeSnapshot(dataset: Dataset, target: string, scop
   const revision = inventory?.inventoryRevision ?? customers!.customerRevision;
   const etag = response.headers.etag;
 
-  await scoped(scope, 'rw', async () => {
+  const obsolete = await scoped(scope, 'rw', async () => {
     const existing = await validMetadata(dataset, scope);
     const required = await requiredRevision(dataset, scope);
     if (existing && older(revision, existing.revision) && !existing.requiredRevision) return;
     if (older(revision, target) || (required && older(revision, required))
         || (existing && older(revision, existing.revision))) throw new Error('Older snapshot received');
 
+    const obsolete = [];
     if (inventory) {
+      const currentById = new Map(inventory.products.map((product) => [product.id, product]));
+      const currentImages = new Set(inventory.products.map((product) => cacheableVariant(product)));
+      for (const product of await db.products.toArray()) {
+        const published = currentById.get(product.id);
+        const previous = cacheableVariant(product);
+        if (published && previous && !currentImages.has(previous)) obsolete.push(product);
+      }
       await db.products.clear();
       await db.companies.clear();
       await db.companies.bulkPut(inventory.companies.map(indexName));
@@ -56,10 +65,13 @@ export async function synchronizeSnapshot(dataset: Dataset, target: string, scop
       await db.customers.bulkPut(customers.customers.map(indexName));
     }
 
+    const downloadedAt = new Date().toISOString();
     await putMetadata({
       ...scopeFields(scope), key: dataset, revision, snapshotAt: snapshot.snapshotAt,
-      syncedAt: new Date().toISOString(), etag: typeof etag === 'string' ? etag : undefined,
+      syncedAt: downloadedAt, downloadedAt, etag: typeof etag === 'string' ? etag : undefined,
       rowCount: inventory?.products.length ?? customers!.customers.length, companyCount: inventory?.companies.length,
     });
+    return obsolete;
   });
+  if (obsolete?.length && !scope.signal.aborted) await invalidateProductImages(obsolete).catch(() => {});
 }

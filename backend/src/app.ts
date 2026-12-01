@@ -20,12 +20,16 @@ import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { createDashboardStore } from './modules/dashboard/dashboard.service.js';
 import { createSyncRouter, createSyncVersionReader } from './modules/sync/sync.routes.js';
 
+import { createImageMutations } from './modules/product-images/image-mutations.js';
+import { createProductImageRouter } from './modules/product-images/image.routes.js';
+
 export function createApp(frontendOrigin = env.FRONTEND_ORIGIN, {
   auth = createAuthService(getDatabase, env.JWT_SECRET),
   secureCookies = env.NODE_ENV === 'production' || process.env.VERCEL === '1',
   readCatalog = createCatalogReader(getDatabase),
   importStore = createImportStore(getDatabase),
   catalog = createCatalogStore(getDatabase),
+  imageMutations = createImageMutations(getDatabase),
   customers = createCustomerStore(getDatabase),
   orders = createOrderStore(getDatabase),
   dashboard = createDashboardStore(getDatabase),
@@ -48,6 +52,7 @@ export function createApp(frontendOrigin = env.FRONTEND_ORIGIN, {
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', createAuthRouter(auth, frontendOrigin, secureCookies));
   app.use('/api/v1/stock-imports', createStockImportRouter(auth, readCatalog, stockImportMaxBytes, importStore));
+  app.use('/api/v1', createProductImageRouter(auth, frontendOrigin, imageMutations));
   app.use('/api/v1', createCatalogRouter(auth, catalog));
   app.use('/api/v1/customers', createCustomerRouter(auth, customers));
   app.use('/api/v1/orders', createOrderRouter(auth, orders));

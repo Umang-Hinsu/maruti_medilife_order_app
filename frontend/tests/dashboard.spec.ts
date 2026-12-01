@@ -42,6 +42,7 @@ test('shows the real aggregate across both users and only three mobile statistic
   await expect(page.getByText('Recent orders')).toHaveCount(0);
   await page.getByRole('link', { name: /Pending Billing/ }).click();
   await expect(page).toHaveURL(/\/orders\?status=PENDING_BILLING$/);
+  await expect.poll(() => orderListRequests).toEqual(['/api/v1/orders']);
   await page.goBack();
   await expect(values(page)).toHaveText(['2', '1', '1']);
   expect(calls).toBe(1);

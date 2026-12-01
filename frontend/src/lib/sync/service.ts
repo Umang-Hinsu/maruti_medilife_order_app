@@ -9,13 +9,18 @@ import { datasets, scoped, validMetadata, type SyncContext } from './storage';
 type CacheStatus = 'initializing' | 'syncing' | 'current' | 'stale' | 'failed' | 'unavailable';
 interface SyncState {
   status: CacheStatus;
+  refreshing?: boolean;
+  versionCheckedAt?: string;
+  targets?: Record<Dataset, string>;
+  failure?: 'version' | 'snapshot' | 'storage';
+  failedDatasets?: Dataset[];
   inventorySyncedAt?: string;
   customersSyncedAt?: string;
 }
 
 export const useCacheSync = create<SyncState>(() => ({ status: 'initializing' }));
 const freshness = Number(import.meta.env.VITE_CACHE_FRESHNESS_MS ?? 300_000);
-const freshnessMs = Number.isFinite(freshness) && freshness > 0 ? freshness : 300_000;
+export const syncFreshnessMs = Number.isFinite(freshness) && freshness > 0 ? freshness : 300_000;
 
 let active: { userId: string; controller: AbortController; scope?: CacheScope } | undefined;
 let inFlight: Promise<void> | undefined;
@@ -41,11 +46,13 @@ export function refreshCaches() {
   if (!session || useAuth.getState().user?.id !== session.userId) return Promise.resolve();
   if (inFlight) return inFlight;
   const signal = session.controller.signal;
-  const publish = (state: SyncState) => {
-    if (active === session && !signal.aborted) useCacheSync.setState(state, true);
+  const publish = (state: Partial<SyncState>) => {
+    if (active === session && !signal.aborted) useCacheSync.setState(state);
   };
+  publish({ refreshing: true, failure: undefined, failedDatasets: undefined });
   const run = async () => {
     let scope: SyncContext | undefined;
+    let step: 'storage' | 'version' = 'storage';
     try {
       session.scope ??= await claimCatalogCache(session.userId, signal);
       signal.throwIfAborted();
@@ -56,12 +63,16 @@ export function refreshCaches() {
         return;
       }
       publish({ ...cached, status: cached.inventorySyncedAt && cached.customersSyncedAt ? 'syncing' : 'initializing' });
+      step = 'version';
       const version = await fetchSyncVersions(signal);
       const targets = { inventory: version.inventoryRevision, customers: version.customerRevision };
+      publish({ versionCheckedAt: new Date().toISOString(), targets });
       const results = await Promise.allSettled(datasets.map((key) => synchronizeSnapshot(key, targets[key], scope!)));
+      step = 'storage';
       const times = await readTimes(scope);
-      if (results.some(({ status }) => status === 'rejected')) {
-        publish({ ...times, status: times.inventorySyncedAt || times.customersSyncedAt ? 'stale' : 'failed' });
+      const failedDatasets = datasets.filter((_, index) => results[index].status === 'rejected');
+      if (failedDatasets.length) {
+        publish({ ...times, status: times.inventorySyncedAt || times.customersSyncedAt ? 'stale' : 'failed', failure: 'snapshot', failedDatasets });
         return;
       }
       lastChecked = Date.now();
@@ -69,14 +80,14 @@ export function refreshCaches() {
     } catch {
       if (signal.aborted) return;
       if (!scope) {
-        publish({ status: 'unavailable' });
+        publish({ status: 'unavailable', failure: 'storage' });
         return;
       }
       try {
         const times = await readTimes(scope);
-        publish({ ...times, status: times.inventorySyncedAt || times.customersSyncedAt ? 'stale' : 'failed' });
+        publish({ ...times, status: times.inventorySyncedAt || times.customersSyncedAt ? 'stale' : 'failed', failure: step });
       } catch {
-        publish({ status: 'unavailable' });
+        publish({ status: 'unavailable', failure: 'storage' });
       }
     }
   };
@@ -88,20 +99,33 @@ export function refreshCaches() {
     }
   };
   const request = coordinated().catch(() => {
-    publish({ status: 'unavailable' });
+    publish({ status: 'unavailable', failure: 'storage' });
   }).finally(() => {
-    if (inFlight === request) inFlight = undefined;
+    if (inFlight === request) {
+      inFlight = undefined;
+      publish({ refreshing: false });
+    }
   });
   inFlight = request;
   return request;
 }
 
-function readTimes(scope: SyncContext) {
+function readDatasetMetadata(scope: SyncContext) {
   return scoped(scope, 'r', async () => {
     const inventory = await validMetadata('inventory', scope);
     const customers = await validMetadata('customers', scope);
-    return { inventorySyncedAt: inventory?.syncedAt, customersSyncedAt: customers?.syncedAt };
+    return { inventory, customers };
   });
+}
+
+async function readTimes(scope: SyncContext) {
+  const { inventory, customers } = await readDatasetMetadata(scope);
+  return { inventorySyncedAt: inventory?.syncedAt, customersSyncedAt: customers?.syncedAt };
+}
+
+export function readSyncMetadata() {
+  const scope = currentSyncScope();
+  if (scope) return readDatasetMetadata(scope);
 }
 
 export async function recoverDataset(dataset: Dataset, scope: SyncContext) {
@@ -124,7 +148,7 @@ export function startCacheSync(userId: string) {
   active = session;
   void refreshCaches();
   const resume = () => {
-    if (document.visibilityState === 'visible' && Date.now() - lastChecked >= freshnessMs) void refreshCaches();
+    if (document.visibilityState === 'visible' && Date.now() - lastChecked >= syncFreshnessMs) void refreshCaches();
   };
   const unsubscribe = useConnectivityStore.subscribe((next, previous) => {
     if ((!next.browserOnline && previous.browserOnline) || (next.apiReachable === false && previous.apiReachable !== false)) {

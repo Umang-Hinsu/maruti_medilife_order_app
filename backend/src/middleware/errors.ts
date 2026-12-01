@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { ProductImageError } from '../modules/product-images/image-error.js';
 
 export const notFound: RequestHandler = (_req, res) => {
   res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } });
@@ -7,6 +8,10 @@ export const notFound: RequestHandler = (_req, res) => {
 export const handleError: ErrorRequestHandler = (error: unknown, _req, res, next) => {
   if (res.headersSent) {
     next(error);
+    return;
+  }
+  if (error instanceof ProductImageError) {
+    res.status(error.status).json({ error: { code: error.code, message: error.message } });
     return;
   }
 

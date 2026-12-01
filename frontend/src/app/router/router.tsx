@@ -107,6 +107,12 @@ export const router = createBrowserRouter([
                 }),
               },
               {
+                path: "/products/:id",
+                lazy: async () => ({
+                  Component: (await import("@/features/inventory/product-details-page")).ProductDetailsPage,
+                }),
+              },
+              {
                 path: "/customers",
                 lazy: async () => ({
                   Component: (await import("@/features/customers/customers-page")).CustomersPage,
@@ -136,8 +142,12 @@ export const router = createBrowserRouter([
                 path: "/stock-import",
                 lazy: async () => ({ Component: (await import("@/features/stock-import/stock-import-page")).StockImportPage }),
               },
+              {
+                path: "/sync",
+                lazy: async () => ({ Component: (await import("@/features/data-sync/data-sync-page")).DataSyncPage }),
+              },
               ...protectedPages
-                .filter(({ path }) => !["/", "/products", "/customers", "/billing", "/stock-import"].includes(path) && !path.startsWith("/orders"))
+                .filter(({ path }) => !["/", "/products", "/products/:id", "/customers", "/billing", "/stock-import", "/sync"].includes(path) && !path.startsWith("/orders"))
                 .map(({ path, title }) => ({
                   path,
                   element: (

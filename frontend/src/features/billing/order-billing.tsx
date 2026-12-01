@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { usePwaUpdateGuard } from '@/lib/pwa/update';
-import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { FormInput } from '@/components/ui/form-input';
@@ -14,28 +13,22 @@ import { ordersKey } from '@/features/orders/mutations';
 import { OrderStatusBadge, orderDate } from './status';
 import type { OrderStatusTransition } from './contracts';
 
-type Mode = 'mark' | 'reopen' | 'acknowledge';
+export type BillingAction = { mode: 'mark' | 'reopen' | 'acknowledge'; revision: number };
 
-export function OrderBilling({ order, disabled, send }: {
-  order: OrderDetail; disabled: boolean; send: (request: OrderSubmission) => Promise<void>;
+export function OrderBillingDialog({ order, action, disabled, send, close }: {
+  order: OrderDetail; action: BillingAction; disabled: boolean;
+  send: (request: OrderSubmission) => Promise<void>; close: () => void;
 }) {
-  const [params] = useSearchParams();
-  const [action, setAction] = useState<{ mode: Mode; revision: number } | undefined>(() =>
-    params.get('billing') === 'mark' && order.status === 'PENDING_BILLING' ? { mode: 'mark', revision: order.revision } : undefined);
   const [error, setError] = useState('');
-  const [history, setHistory] = useState(false);
-  const mode = action?.mode;
-  usePwaUpdateGuard(Boolean(action));
+  const { mode } = action;
+  usePwaUpdateGuard(true);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (action && !dialog.current?.open) dialog.current?.showModal();
-    if (!action && dialog.current?.open) dialog.current.close();
-  }, [action]);
-
-  function open(mode: Mode) { setAction({ mode, revision: order.revision }); setError(''); }
+    if (!dialog.current?.open) dialog.current?.showModal();
+  }, []);
   function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!action || disabled) return;
+    if (disabled) return;
     if (action.revision !== order.revision) { setError('This order changed. Close this form and review the current order.'); return; }
     const form = new FormData(event.currentTarget);
     const reason = String(form.get('reason') ?? '').trim();
@@ -48,7 +41,7 @@ export function OrderBilling({ order, disabled, send }: {
       return;
     }
     const body = { mutationRequestId: crypto.randomUUID(), expectedOrderRevision: action.revision };
-    setAction(undefined);
+    dialog.current?.close();
     void send(mode === 'acknowledge' ? {
       method: 'post', path: `/orders/${order.id}/billing-reconciliation/acknowledge`, body: { ...body, reason },
     } : {
@@ -59,22 +52,12 @@ export function OrderBilling({ order, disabled, send }: {
     });
   }
 
-  return <section className="order-panel order-billing-panel" aria-labelledby="order-billing-heading">
-    <h2 id="order-billing-heading">Billing</h2>
-    {order.billedAt && <p>Billed {orderDate(order.billedAt)}</p>}
-    {order.billingNotes && <p>Billing notes: {order.billingNotes}</p>}
-    {order.billingReconciliationRequired && <p>Complete the correction in PharmaCare before acknowledging it here.</p>}
-    <div className="order-actions">
-      {order.status === 'PENDING_BILLING' && <Button className="order-primary" disabled={disabled} onClick={() => open('mark')}>Mark as billed</Button>}
-      {order.status === 'BILLED' && <Button disabled={disabled} onClick={() => open('reopen')}>Reopen for billing</Button>}
-      {order.billingReconciliationRequired && <Button disabled={disabled} onClick={() => open('acknowledge')}>Acknowledge reconciliation</Button>}
-      <Button aria-expanded={history} onClick={() => setHistory(!history)}>{history ? 'Hide status history' : 'Show status history'}</Button>
-    </div>
-    <dialog ref={dialog} className="confirmation-dialog" aria-labelledby="billing-action-title" onClose={() => setAction(undefined)}>
-      {action && <form key={mode} className="billing-form" onSubmit={confirm}
+  return <dialog ref={dialog} className="confirmation-dialog order-billing-dialog" aria-labelledby="billing-action-title" onClose={close}>
+      <form className="billing-form" onSubmit={confirm}
       aria-label={mode === 'mark' ? 'Mark as billed' : mode === 'reopen' ? 'Reopen for billing' : 'Acknowledge reconciliation'}>
       <h3 id="billing-action-title">{mode === 'mark' ? `Mark ${order.orderNumber} as billed` : mode === 'reopen'
         ? `Reopen ${order.orderNumber} for billing` : `Acknowledge external correction for ${order.orderNumber}`}</h3>
+      {order.customerSnapshot?.name && <p>{order.customerSnapshot.name}</p>}
       <p>{mode === 'mark' ? 'Confirm that you completed billing manually in PharmaCare.'
         : mode === 'reopen' ? 'The order will return to Pending Billing. Past billing references will remain available.'
         : 'Confirm that the required corrections were completed manually in PharmaCare.'}</p>
@@ -83,14 +66,24 @@ export function OrderBilling({ order, disabled, send }: {
         <FormInput label="Billing notes" name="notes" maxLength={1000} />
       </> : <FormInput label="Reason" name="reason" maxLength={1000} required={mode === 'acknowledge'} />}
       {error && <p role="alert">{error}</p>}
-      <div className="order-actions"><Button onClick={() => setAction(undefined)}>Close billing form</Button>
+      <div className="order-actions"><Button onClick={() => dialog.current?.close()}>Close billing form</Button>
         <Button type="submit" className="order-primary" disabled={disabled}>
           {mode === 'mark' ? 'Confirm billed status' : mode === 'reopen' ? 'Confirm reopening' : 'Confirm acknowledgement'}
         </Button></div>
-      </form>}
-    </dialog>
-    {history && <StatusHistory orderId={order.id} />}
-  </section>;
+      </form>
+    </dialog>;
+}
+
+export function StatusHistoryDialog({ orderId, close }: { orderId: string; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal();
+  }, []);
+  return <dialog ref={dialog} className="confirmation-dialog order-history-dialog" aria-labelledby="status-history-title" onClose={close}>
+    <h2 id="status-history-title">Status history</h2>
+    <StatusHistory orderId={orderId} />
+    <div className="dialog-actions"><Button onClick={() => dialog.current?.close()}>Close</Button></div>
+  </dialog>;
 }
 
 function StatusHistory({ orderId }: { orderId: string }) {
@@ -105,7 +98,6 @@ function StatusHistory({ orderId }: { orderId: string }) {
     )).data,
   });
   return <section aria-label="Order status history">
-    <h3>Status history</h3>
     {!browserOnline && <p role="status">Connect to refresh status history.</p>}
     {query.isFetching && <p role="status">Loading status history…</p>}
     {query.isError && <p role="alert">Could not load status history. <Button onClick={() => void query.refetch()}>Retry</Button></p>}

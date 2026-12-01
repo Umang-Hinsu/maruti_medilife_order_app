@@ -1,12 +1,14 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, index, integer, jsonb, numeric, pgSequence, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { customers } from './customers.js';
 import { users } from './users.js';
+
+export const orderNumberSequence = pgSequence('order_number_seq');
 
 export const orders = pgTable('orders', {
   id: uuid().defaultRandom().primaryKey(),
   orderNumber: text('order_number').notNull().unique()
-    .default(sql`('ORD-' || upper(replace(gen_random_uuid()::text, '-', '')))`),
+    .default(sql`('ORD-' || to_char(nextval('public.order_number_seq'::regclass), 'FM9999999999999000000'))`),
   customerId: uuid('customer_id').notNull().references(() => customers.id, { onDelete: 'restrict' }),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   status: text().notNull(),

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './browser-test';
+import { expect, test, waitForDataSync } from './browser-test';
 
 async function signIn(page: Page, path: string) {
   await page.goto(path);
@@ -15,12 +15,14 @@ test('loads a real historical document once, prints without requests, and handle
   await page.setViewportSize({ width: 390, height: 850 });
   await signIn(page, '/orders');
   await expect(page.getByRole('link', { name: 'ORD-FIXTURE-PENDING', exact: true })).toBeVisible();
-  await expect(page.locator('.cache-sync summary')).toHaveText('Cache status');
+  await expect(page.locator('.cache-sync')).toHaveCount(0);
+  await waitForDataSync(page);
   const paths: string[] = [];
   page.on('request', (request) => {
     if (request.url().includes('/api/v1/')) paths.push(new URL(request.url()).pathname);
   });
-  await page.getByRole('link', { name: 'View order document for ORD-FIXTURE-PENDING' }).click();
+  await page.getByRole('link', { name: 'ORD-FIXTURE-PENDING', exact: true }).click();
+  await page.getByRole('link', { name: 'View order document', exact: true }).click();
   const doc = documentRegion(page);
   await expect(doc.getByRole('heading', { name: 'Maruti Medilife' })).toBeVisible();
   await expect(doc).toContainText('ORD-FIXTURE-PENDING');
@@ -40,8 +42,9 @@ test('loads a real historical document once, prints without requests, and handle
   });
   await printButton(page).click();
   await expect(page.locator('body')).toHaveAttribute('data-print-invoked', 'true');
-  expect(paths).toHaveLength(1);
-  expect(paths[0]).toMatch(/\/invoice$/);
+  expect(paths).toHaveLength(2);
+  expect(paths[0]).toMatch(/\/orders\/[0-9a-f-]{36}$/);
+  expect(paths[1]).toMatch(/\/invoice$/);
   await context.setOffline(true);
   await expect(page.getByText('This preview may be outdated.', { exact: false })).toBeVisible();
   await expect(printButton(page)).toBeDisabled();
@@ -51,8 +54,8 @@ test('loads a real historical document once, prints without requests, and handle
 
 test('uses server revision, status, and reconciliation after billing and cancellation', async ({ page }) => {
   await signIn(page, '/billing');
-  const link = page.getByRole('link', { name: 'View order document for ORD-FIXTURE-PENDING' });
-  await link.click();
+  await page.getByRole('link', { name: 'ORD-FIXTURE-PENDING', exact: true }).click();
+  await page.getByRole('link', { name: 'View order document', exact: true }).click();
   await expect(documentRegion(page)).toContainText('Pending Billing');
   await page.getByRole('link', { name: 'Back to order details' }).click();
   await page.getByRole('button', { name: 'Mark as billed' }).click();
@@ -65,11 +68,13 @@ test('uses server revision, status, and reconciliation after billing and cancell
   await expect(documentRegion(page)).toContainText('Billed');
   await expect(documentRegion(page)).toContainText('PLAN-23');
   await page.getByRole('link', { name: 'Back to order details' }).click();
+  await page.getByRole('button', { name: 'Order actions', exact: true }).click();
   await page.getByRole('button', { name: 'Reopen for billing' }).click();
   await page.getByRole('button', { name: 'Confirm reopening' }).click();
   await expect(page.getByText('Order reopened for billing.')).toBeVisible();
   await page.getByRole('navigation', { name: 'Desktop navigation' }).getByRole('link', { name: 'Orders' }).click();
-  await page.getByRole('link', { name: 'View order document for ORD-FIXTURE-CANCELLED' }).click();
+  await page.getByRole('link', { name: 'ORD-FIXTURE-CANCELLED', exact: true }).click();
+  await page.getByRole('link', { name: 'View order document', exact: true }).click();
   await expect(documentRegion(page)).toContainText('CANCELLED — This order is no longer active.');
   // The earlier billing regression may acknowledge this fixture's flag.
   await expect(documentRegion(page)).toContainText('PH-FIXTURE');

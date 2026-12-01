@@ -7,7 +7,8 @@ export default [
   { ignores: ['dist', '.npm-cache', 'test-results'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
-  { files: ['tests/setup.mjs'], languageOptions: { globals: globals.node } },
+  { files: ['tests/*.mjs'], languageOptions: { globals: globals.node } },
+  { files: ['worker/*.js'], languageOptions: { globals: globals.serviceworker } },
   {
     files: ['src/**/*.{ts,tsx}', 'tests/*.spec.ts', 'tests/ui-fixture.tsx'],
     languageOptions: { globals: globals.browser },

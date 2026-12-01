@@ -9,6 +9,7 @@ const activeProduct = and(eq(products.active, true), eq(companies.active, true))
 const catalogProduct = {
   id: products.id, companyId: products.companyId, name: products.name, packing: products.packing,
   stockQuantity: products.stockQuantity, mrp: products.mrp, imagePath: products.imagePath,
+  imageUrl: products.imageUrl, imageUpdatedAt: products.imageUpdatedAt, imageVersion: sql<string>`${products.imageVersion}::text`,
 };
 const productFields = {
   ...catalogProduct, companyName: companies.name, active: products.active, companyActive: companies.active,
@@ -57,15 +58,26 @@ export function createCatalogStore<T extends PgQueryResultHKT>(getDb: () => Inve
     updateImage(id: string, imagePath: string | null) {
       return getDb().transaction(async (tx) => {
         const state = await readInventoryState(tx, true);
-        const [product] = await tx.select({ imagePath: products.imagePath }).from(products).where(eq(products.id, id));
+        const [product] = await tx.select({
+          imagePath: products.imagePath, imageFileId: products.imageFileId, imageVersion: products.imageVersion,
+          imageUpdatedAt: products.imageUpdatedAt,
+        }).from(products).where(eq(products.id, id));
         if (!product) return;
+        if (product.imageFileId) return { kind: 'managed' as const };
         const previousInventoryRevision = state.revision.toString();
-        if (product.imagePath === imagePath) return { id, imagePath, previousInventoryRevision, inventoryRevision: previousInventoryRevision };
+        if (product.imagePath === imagePath) return { kind: 'updated' as const, data: {
+          id, imagePath, imageUrl: null, imageVersion: product.imageVersion.toString(), imageUpdatedAt: product.imageUpdatedAt,
+          previousInventoryRevision, inventoryRevision: previousInventoryRevision,
+        } };
         const updatedAt = new Date();
         const revision = state.revision + 1n;
-        await tx.update(products).set({ imagePath, updatedAt }).where(eq(products.id, id));
+        const imageVersion = product.imageVersion + 1n;
+        await tx.update(products).set({ imagePath, imageVersion, imageUpdatedAt: updatedAt, updatedAt }).where(eq(products.id, id));
         await tx.update(inventoryState).set({ revision, updatedAt }).where(eq(inventoryState.id, state.id));
-        return { id, imagePath, previousInventoryRevision, inventoryRevision: revision.toString() };
+        return { kind: 'updated' as const, data: {
+          id, imagePath, imageUrl: null, imageVersion: imageVersion.toString(), imageUpdatedAt: updatedAt,
+          previousInventoryRevision, inventoryRevision: revision.toString(),
+        } };
       }, { isolationLevel: 'read committed' });
     },
 
@@ -78,7 +90,7 @@ export function createCatalogStore<T extends PgQueryResultHKT>(getDb: () => Inve
       return getDb().transaction(async (tx) => {
         const state = await readInventoryState(tx);
         const inventoryRevision = state.revision.toString();
-        const etag = `W/"inventory-v1-${inventoryRevision}"`;
+        const etag = `W/"inventory-v3-${inventoryRevision}"`;
         if (matchesSnapshotETag(ifNoneMatch, etag)) return { etag };
 
         const activeCompanies = await tx.select({ id: companies.id, name: companies.name }).from(companies)

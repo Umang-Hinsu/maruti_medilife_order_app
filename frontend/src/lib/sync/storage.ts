@@ -35,6 +35,7 @@ export async function markStale(dataset: Dataset, scope: CacheScope, revision: s
   await putMetadata({
     ...scopeFields(scope), key: dataset, revision: row?.revision ?? '0',
     snapshotAt: row?.snapshotAt ?? '', syncedAt: row?.syncedAt ?? '', rowCount: row?.rowCount ?? -1,
+    downloadedAt: row?.downloadedAt,
     companyCount: row?.companyCount, etag: row?.etag,
     requiredRevision: saved && older(revision, saved) ? saved : revision,
   });

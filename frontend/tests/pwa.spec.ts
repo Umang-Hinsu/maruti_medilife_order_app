@@ -4,7 +4,10 @@ import { expect, test } from './browser-test';
 test.skip(process.env.MARUTI_PWA_PREVIEW !== '1', 'Requires the production preview and an isolated backend.');
 
 async function signIn(page: Page) {
+  const loadStarted = performance.now();
   await page.goto('/login');
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  console.log(`Local production preview navigation to visible login ${(performance.now() - loadStarted).toFixed(1)} ms.`);
   await page.getByLabel('Username').fill('browser-active');
   await page.locator('#password').fill('test-only password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -78,8 +81,13 @@ test('serves an installable manifest, public shell only, and protected offline n
   await context.setOffline(true);
   await page.getByRole('link', { name: 'Products', exact: true }).click();
   await expect(page.getByText('Available Stock', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'View details for Available Stock' }).click();
+  await expect(page.getByRole('heading', { name: 'Available Stock' })).toBeVisible();
   const offlineShell = await page.reload();
   expect(offlineShell?.fromServiceWorker()).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Session unavailable' })).toBeVisible();
+  const syncShell = await page.goto('/sync');
+  expect(syncShell?.fromServiceWorker()).toBe(true);
   await expect(page.getByRole('heading', { name: 'Session unavailable' })).toBeVisible();
   await expect(page.goto('/api/v1/auth/me')).rejects.toThrow();
 });
@@ -127,8 +135,9 @@ test('defers updates, protects drafts and unknown requests, coordinates windows,
   const previous = await catalog(page);
   await page.getByRole('navigation', { name: 'Desktop navigation' }).getByRole('link', { name: 'Orders', exact: true }).click();
   await page.getByRole('link', { name: 'New order' }).click();
-  await page.getByRole('combobox', { name: 'Select customer' }).selectOption({ label: 'Fixture Customer \u00b7 Fixture address' });
+  await page.getByRole('list', { name: 'Matching customers' }).getByRole('button', { name: /Fixture Customer/ }).click();
   await page.getByRole('button', { name: 'Add Available Stock' }).click();
+  await page.getByRole('button', { name: 'Add to order' }).click();
 
   await page.evaluate(async () => {
     await fetch('/__test-publish-worker', { method: 'POST' });

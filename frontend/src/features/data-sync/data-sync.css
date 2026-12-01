@@ -1,0 +1,18 @@
+.data-sync-page, .sync-datasets { display: grid; gap: 1rem; }
+.sync-panel { min-width: 0; padding: 1rem; background: white; border: 1px solid var(--line); border-radius: 0.65rem; overflow-wrap: anywhere; }
+.sync-panel h2 { font-size: 1.05rem; font-weight: 700; }
+.sync-overall { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; }
+.sync-overall > div { flex: 1 1 15rem; min-width: 0; }
+.sync-panel p, .sync-panel dt { color: #4b6686; }
+.sync-panel p { margin-top: 0.25rem; }
+.sync-panel dl { display: grid; gap: 0.45rem; margin-top: 0.75rem; }
+.sync-panel dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.65rem; }
+.sync-panel dd { font-weight: 600; }
+.sync-refresh { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; color: white; background: #1468c6; border-color: #1468c6; }
+.sync-images progress { display: block; width: 100%; accent-color: #1468c6; margin-top: 0.65rem; }
+.sync-image-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+@media (min-width: 48rem) { .sync-datasets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: no-preference) {
+  .sync-refresh[aria-busy="true"] svg { animation: sync-refresh-spin 1.25s linear infinite; }
+  @keyframes sync-refresh-spin { to { transform: rotate(360deg); } }
+}

@@ -9,6 +9,7 @@ export type DatasetMetadata = CacheScope & {
   revision: string;
   snapshotAt: string;
   syncedAt: string;
+  downloadedAt?: string;
   etag?: string;
   rowCount: number;
   companyCount?: number;
@@ -46,6 +47,12 @@ class CatalogCache extends Dexie {
       // Older snapshots omit addresses. Force a fresh customer snapshot at the same revision.
       await tx.table('customers').clear();
       await tx.table('sync_metadata').delete('customers');
+    });
+    this.version(4).stores({}).upgrade(async (tx) => {
+      const metadata = await tx.table('sync_metadata').get('inventory');
+      if (metadata) await tx.table('sync_metadata').update('inventory', {
+        requiredRevision: metadata.requiredRevision ?? metadata.revision, etag: undefined,
+      });
     });
   }
 }

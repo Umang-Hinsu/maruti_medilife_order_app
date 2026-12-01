@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isReservedImagePath } from '../product-images/image-reference.js';
 
 const active = z.enum(['true', 'false', 'all']).default('true');
 const search = z.string().trim().min(1).max(120).refine((value) => !value.includes('\0'));
@@ -16,6 +17,7 @@ export const productImage = z.strictObject({
   imagePath: z.string().min(1).max(512)
     .refine((path) => /^\/?[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(path)
       && path === path.trim()
+      && !isReservedImagePath(path)
       && path.split('/').every((segment) => segment !== '.' && segment !== '..'))
     .nullable(),
 });

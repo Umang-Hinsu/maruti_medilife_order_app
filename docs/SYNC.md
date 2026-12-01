@@ -7,9 +7,11 @@ PostgreSQL remains authoritative. The frontend uses a versioned Dexie database n
 | companies | Backend UUID | normalizedName. Active companies only. |
 | products | Backend UUID | companyId, normalizedName, compound companyId + normalizedName. Active products only, including zero stock. |
 | customers | Backend UUID | normalizedName. Active compact customer records. |
-| sync_metadata | Dataset or owner key | Owner ID and epoch, separate decimal revisions, ETags, snapshot and local sync times, row counts and minimum required revisions for stale datasets. |
+| sync_metadata | Dataset or owner key | Owner ID and epoch, separate decimal revisions, ETags, snapshot and local sync times, optional local download time, row counts and minimum required revisions for stale datasets. |
 
 Inventory snapshots expose sellable `stockQuantity`, decimal-text MRP and image paths. They omit reported closing stock and per-product timestamps. Membership in the snapshot represents activity. Customer snapshots include Party Name, optional Address and cache metadata. The Dexie upgrade invalidates only the customer snapshot to fetch the revised shape. Order history comes from backend snapshots. Product image binaries and credentials are outside the cache.
+
+Inventory snapshots expose nullable `imageUrl` and `imageUpdatedAt` and decimal-text `imageVersion`. The v3 ETag and Dexie version 4 upgrade mark only inventory for a fresh snapshot, even when the revision is unchanged. Confirmed managed image changes advance the inventory revision only. Workbox image files have their own lifecycle.
 
 ## Lifecycle and requests
 
@@ -17,14 +19,15 @@ Inventory snapshots expose sellable `stockQuantity`, decimal-text MRP and image 
 - Call `GET /sync/version` at initialization, on reconnect, on manual refresh and on visible resume after `VITE_CACHE_FRESHNESS_MS` (300000 by default). The two dataset revisions are compared independently as BigInt. Tab-local calls share one request. Web Locks serialize refresh cycles across tabs where supported. There is no polling or route-level cache fetching.
 - Download only incomplete, stale or newer datasets. Validate the response before replacement, including UUIDs, decimals, unique IDs, product company references and active customer rows. Replacement and metadata use one Dexie transaction per dataset. A failed download or transaction preserves the prior committed rows. Metadata stores row counts so missing rows trigger a fresh fetch even when the server revision matches.
 - Keep the last accepted ETag for a complete snapshot and send it when revalidating. A bodyless 304 is acceptable only when the valid local snapshot still matches the request and satisfies the newest required revision. Otherwise retry without the ETag. Express exposes ETag through CORS. Revisions below the version check or a pending mutation floor cannot overwrite cached rows.
-- Already verified sessions can browse valid cached rows through offline or transport failures. Repository results distinguish unavailable data from an empty result and indicate staleness. Authentication still requires the backend. The shell shows sync status, times and manual retry without blocking navigation.
+- Already verified sessions can browse valid cached rows through offline or transport failures. Repository results distinguish unavailable data from an empty result and indicate staleness. Authentication still requires the backend. Normal screens show contextual warnings, and the protected Data synchronization screen holds status, times and manual retry.
+- The Data synchronization screen observes owner-checked metadata through Dexie. It shows complete dataset counts without a server request. A successful combined response records the version-check time in the session, even if a dataset download fails. Only a committed snapshot body writes a local download time. Deltas and valid 304 responses preserve that time. Existing IndexedDB databases retain their version and data.
 
 ## Mutation updates
 
 `src/lib/sync/mutations.ts` accepts backend results and updates only the affected dataset. An atomic transaction applies complete deltas only from the exact previous revision. Replayed results at or below the committed revision are ignored. Otherwise, save a stale revision floor and recover from the latest snapshot.
 
 - Order creation, edits, cancellation and reconciliation can update stock or remove inactive products. An active product missing locally requires a snapshot. No-change billing and notes results keep the cache unchanged. The existing order submission wrapper forwards successful results.
-- Image deltas update an existing product path. Excel import counts require a snapshot when the inventory revision advances.
+- Image deltas update an existing product reference, version and modification timestamp atomically with the inventory revision. Missing metadata or a revision gap triggers targeted inventory snapshot recovery. Excel import counts require a snapshot when the inventory revision advances.
 - Customer creation, editing and reactivation insert or update the active record. Deactivation removes the cached record. The revision pair sits beside the response's customer data.
 - A committed delta clears the old snapshot ETag. Cache errors never turn a committed backend order into a failed submission. Stock updates come only from successful live API responses. Order writes remain online only and have no mutation queue.
 
@@ -49,7 +52,7 @@ The initial test cache contained one company, two active products, one active cu
 
 ## Product browsing
 
-The Products screen observes inventory metadata commits with Dexie liveQuery and then reads company options and matching products together under the verified cache owner. Product and company substring searches scan locally, narrowing by the companyId index when a company is selected. Other repository functions continue to provide indexed prefix matching. Product image changes reuse the existing delta or snapshot fallback. Logout clears the same existing IndexedDB.
+The Products screen observes inventory metadata commits with Dexie liveQuery and then reads company options and matching products together under the verified cache owner. Product and company substring searches scan locally, narrowing by the companyId index when a company is selected. Other repository functions continue to provide indexed prefix matching. Product details observe the same metadata commits and read the product and company by key in one scoped transaction. Existing image deltas still use the established delta or snapshot fallback. Versioned image references synchronize independently of downloaded binaries. Inventory revisions alone do not invalidate image files. Logout clears the same existing IndexedDB.
 
 ## Customer browsing
 
@@ -74,3 +77,9 @@ Service worker activation replaces the public shell cache independently of Dexie
 ## Integration verification
 
 The isolated two-user workflow verifies post-import cache installation, customer visibility after login, authoritative stock changes after orders, and account cache teardown on sign-out.
+
+## Product image cache invalidation
+
+Successful inventory snapshots and image deltas compare authoritative image versions and URLs, then publish obsolete variants after the IndexedDB commit. A failed or stale response does not modify image caches. Missing products retain their cached variants during soft deactivation. Stock, MRP, customer and unrelated revision changes leave image caches intact. Manual thumbnail preparation reads the verified catalog and uses only direct public CDN delivery.
+
+Phase 25C repeated the separate revision and ETag checks, stale response checks, cache invalidation and logout teardown. See the [regression report](INTEGRATION_TEST_REPORT.md).

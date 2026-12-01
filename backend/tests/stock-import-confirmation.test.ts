@@ -101,7 +101,16 @@ it('confirms an empty inventory, preserves historical data, and handles missing 
   const returningCompany = originalState.companies.find(({ name }) => name === 'Company B')!;
   const returningProduct = originalState.products.find(({ name }) => name === 'Returning')!;
   expect(zero.stockQuantity).toBe(0);
-  await db.update(schema.products).set({ imagePath: 'catalog/retained.png' }).where(eq(schema.products.id, retained.id));
+  expect(zero).toMatchObject({ imagePath: null, imageUrl: null, imageFileId: null, imageVersion: 0n, imageUpdatedAt: null });
+  await db.update(schema.products).set({ imagePath: 'catalog/legacy.png' }).where(eq(schema.products.id, zero.id));
+  const managed = (id: string, imageFileId: string) => ({
+    imageUrl: `https://ik.imagekit.io/fixture/maruti-medilife/products/${id}/${randomUUID()}.webp`, imageFileId,
+    imageVersion: 7n, imageUpdatedAt: new Date('2026-12-01T03:00:00Z'),
+  });
+  const retainedImage = managed(retained.id, 'abcdef0123456789abcdef01');
+  const returningImage = managed(returningProduct.id, 'abcdef0123456789abcdef02');
+  await db.update(schema.products).set(retainedImage).where(eq(schema.products.id, retained.id));
+  await db.update(schema.products).set(returningImage).where(eq(schema.products.id, returningProduct.id));
   const [customer] = await db.insert(schema.customers).values({ name: 'Fixture customer' }).returning();
   const [order] = await db.insert(schema.orders).values({
     customerId: customer.id, createdBy: actorId, status: 'PENDING_BILLING', idempotencyKey: 'fixture-order',
@@ -119,11 +128,11 @@ it('confirms an empty inventory, preserves historical data, and handles missing 
   });
   const changed = await snapshot();
   expect(changed.products.find(({ id }) => id === retained.id)).toMatchObject({
-    stockQuantity: 0, reportedClosing: 0, mrp: '4.00', imagePath: 'catalog/retained.png',
+    stockQuantity: 0, reportedClosing: 0, mrp: '4.00', ...retainedImage,
   });
   expect(changed.companies.find(({ id }) => id === returningCompany.id)?.active).toBe(false);
-  expect(changed.products.find(({ id }) => id === returningProduct.id)?.active).toBe(false);
-  expect(changed.products.find(({ id }) => id === zero.id)?.active).toBe(false);
+  expect(changed.products.find(({ id }) => id === returningProduct.id)).toMatchObject({ active: false, ...returningImage });
+  expect(changed.products.find(({ id }) => id === zero.id)).toMatchObject({ active: false, imagePath: 'catalog/legacy.png' });
   expect(changed.movements).toEqual(expect.arrayContaining([expect.objectContaining({
     productId: retained.id, quantityDelta: -5, importId: next.body.data.id,
   })]));
@@ -134,7 +143,7 @@ it('confirms an empty inventory, preserves historical data, and handles missing 
   expect(back.body.data).toMatchObject({ inventoryRevision: '3', counts: { reactivatedCompanies: 1, reactivatedProducts: 1 } });
   const restored = await snapshot();
   expect(restored.companies.find(({ id }) => id === returningCompany.id)?.active).toBe(true);
-  expect(restored.products.find(({ id }) => id === returningProduct.id)).toMatchObject({ active: true, stockQuantity: 1 });
+  expect(restored.products.find(({ id }) => id === returningProduct.id)).toMatchObject({ active: true, stockQuantity: 1, ...returningImage });
   expect(restored.orders).toEqual([order]);
   expect(restored.items).toEqual([item]);
 });

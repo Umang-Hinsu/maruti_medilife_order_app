@@ -15,9 +15,11 @@
     "db:generate": "drizzle-kit generate",
     "db:check": "npm run build && node --env-file-if-exists=.env dist/local/database.js check",
     "db:migrate": "npm run build && node --env-file-if-exists=.env dist/local/database.js migrate",
+    "images:cleanup": "npm run build && node --env-file-if-exists=.env dist/local/database.js image-cleanup",
     "user:create": "npm run build && node --env-file-if-exists=.env dist/local/create-user.js"
   },
   "dependencies": {
+    "@imagekit/nodejs": "7.15.0",
     "@neondatabase/serverless": "^1.2.2",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
@@ -26,6 +28,7 @@
     "helmet": "^8.3.0",
     "jose": "^6.2.18",
     "multer": "^2.5.0",
+    "sharp": "0.35.6",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "yauzl": "^3.4.0",
     "zod": "^4.6.7"

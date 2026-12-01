@@ -61,7 +61,7 @@ export function useOrderSubmission(onSuccess: (order: OrderDetail, request: Orde
       setError({ code: api.code, details: api.details, message: api.message });
       if (api.code === 'ORDER_VERSION_CONFLICT') void queryClient.invalidateQueries({ queryKey: ordersKey });
       if (['INSUFFICIENT_STOCK', 'PRICE_CHANGED', 'CUSTOMER_INACTIVE', 'PRODUCT_INACTIVE', 'PRODUCT_NOT_FOUND'].includes(api.code)) {
-        void refreshCaches();
+        await refreshCaches();
       }
     } finally {
       submitting.current = false;

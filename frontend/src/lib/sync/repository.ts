@@ -36,6 +36,13 @@ export const listCachedProducts = ({ companyId, prefix = '' }: { companyId?: str
   });
 
 export const getCachedProduct = (id: string) => read('inventory', () => db.products.get(id));
+export const getCachedProductImages = (ids: string[]) => read('inventory', async () =>
+  (await db.products.bulkGet(ids)).flatMap((product) => product && (product.imagePath || product.imageUrl) ? [{ id: product.id, imagePath: product.imagePath, imageUrl: product.imageUrl, imageVersion: product.imageVersion }] : []));
+export const getCachedProductDetails = (id: string) => read('inventory', async () => {
+  const product = await db.products.get(id);
+  const company = product && await db.companies.get(product.companyId);
+  return product && company ? { product, company } : undefined;
+});
 export const listCachedCustomers = (prefix = '') => read('customers', () => {
   const name = normalizedName(prefix);
   return name ? db.customers.where('normalizedName').startsWith(name).toArray()

@@ -11,6 +11,9 @@ export interface ProductSnapshotRow {
   stockQuantity: number;
   mrp: string;
   imagePath: string | null;
+  imageUrl?: string | null;
+  imageVersion?: string;
+  imageUpdatedAt?: string | null;
 }
 
 export interface Product extends ProductSnapshotRow {

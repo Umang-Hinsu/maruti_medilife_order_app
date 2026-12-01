@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './browser-test';
+import { expect, test, waitForDataSync } from './browser-test';
 
 async function signIn(page: Page) {
   await page.goto('/login');
@@ -8,7 +8,7 @@ async function signIn(page: Page) {
   await page.locator('#password').fill('test-only password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  await expect(page.locator('.cache-sync summary')).toHaveText('Cache status');
+  await waitForDataSync(page);
   await expect(page.locator('.statistic-value').first()).toHaveText('2');
 }
 
@@ -43,7 +43,7 @@ test('all business screens fit the audit viewport widths', async ({ page }) => {
   const detail = await page.getByRole('link', { name: 'ORD-FIXTURE-PENDING', exact: true }).getAttribute('href');
   expect(detail).toMatch(/^\/orders\//);
   for (const route of ['/', '/products', '/customers', '/orders', '/orders/new',
-    detail!, detail + '/edit', detail + '/invoice', '/billing', '/stock-import', '/login']) {
+    detail!, detail + '/edit', detail + '/invoice', '/billing', '/stock-import', '/sync', '/login']) {
     if (route === '/login') {
       await page.getByRole('button', { name: 'Account', exact: true }).click();
       await page.getByRole('button', { name: 'Sign out' }).click();
@@ -52,6 +52,7 @@ test('all business screens fit the audit viewport widths', async ({ page }) => {
       await page.goto(route);
       await expect(page.getByRole('main')).toBeVisible();
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await expect(page.locator('.cache-sync')).toHaveCount(0);
     }
     for (const width of [320, 360, 390, 430, 768, 1024, 1366, 1920]) {
       await page.setViewportSize({ width, height: 840 });
@@ -68,14 +69,14 @@ test('desktop navigation uses history, active links and a persistent shell and o
     if (request.url().includes('/api/v1/')) requests.push(request.url());
   });
   await page.evaluate(() => { document.querySelector('.app-shell')?.setAttribute('data-test-mount', 'original'); });
-  for (const label of ['Products', 'Customers', 'Orders', 'Billing', 'Stock import']) {
+  for (const label of ['Products', 'Customers', 'Orders', 'Billing', 'Data synchronization', 'Stock import']) {
     const link = desktopNav(page).getByRole('link', { name: label, exact: true });
     await link.click();
     await expect(page.getByRole('heading', { name: label })).toBeVisible();
     await expect(link).toHaveAttribute('aria-current', 'page');
   }
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Billing' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Data synchronization' })).toBeVisible();
   await page.goForward();
   await expect(page.getByRole('heading', { name: 'Stock import' })).toBeVisible();
   await expect(page.locator('[data-test-mount="original"]')).toBeAttached();
@@ -159,7 +160,7 @@ test('connectivity warning leaves navigation usable and recovers after a real AP
   await context.setOffline(true);
   await expect(page.getByText('Device is offline.', { exact: false })).toBeVisible();
   await context.setOffline(false);
-  await expect(page.locator('.cache-sync summary')).toHaveText('Cache status');
+  await waitForDataSync(page);
   await page.route('**/api/v1/health', (route) => route.abort('failed'));
   await page.evaluate(async () => {
     const module = '/src/lib/api/client.ts';

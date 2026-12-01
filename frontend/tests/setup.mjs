@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { createServer, preview } from 'vite';
 
 export default async function setup() {
@@ -7,12 +8,19 @@ export default async function setup() {
   process.env.VERCEL = '0';
   process.env.VITE_API_BASE_URL = '/api/v1';
   process.env.VITE_PRODUCT_IMAGE_BASE_URL = '/product-images/';
+  // Load Sharp's CommonJS dependency graph before Playwright imports the ESM fixture.
+  createRequire(new URL('../../backend/package.json', import.meta.url))('sharp');
   const { startAuthBrowserServer } = await import('../../backend/tests/support/auth-browser-server.mjs');
   const stopBackend = await startAuthBrowserServer();
   let frontend;
+  let stopImages;
   try {
     const configFile = fileURLToPath(new URL('./vite.config.ts', import.meta.url));
     if (process.env.MARUTI_PWA_PREVIEW === '1') {
+      if (process.env.MARUTI_IMAGE_CACHE_TEST === '1') {
+        const { startImageFixture } = await import('./image-fixture.mjs');
+        stopImages = await startImageFixture();
+      }
       const worker = await readFile(new URL('../dist/sw.js', import.meta.url), 'utf8');
       let version = 0;
       const { httpServer } = await preview({
@@ -41,11 +49,13 @@ export default async function setup() {
     }
   } catch (error) {
     await frontend?.close();
+    await stopImages?.();
     await stopBackend();
     throw error;
   }
   return async () => {
     await frontend.close();
+    await stopImages?.();
     await stopBackend();
   };
 }
