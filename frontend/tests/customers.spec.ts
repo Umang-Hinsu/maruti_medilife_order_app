@@ -318,8 +318,9 @@ test('selector clears a customer that becomes inactive and does not fetch candid
     mountCustomerSelector(host);
     return row.id as string;
   });
-  const selector = page.getByRole('list', { name: 'Matching customers' });
-  await selector.getByRole('button', { name: /Fixture Customer/ }).click();
+  await page.getByRole('combobox', { name: 'Search customers' }).fill('fixture');
+  const selector = page.getByRole('listbox', { name: 'Matching customers' });
+  await selector.getByRole('option', { name: /Fixture Customer/ }).click();
   await expect(page.getByRole('button', { name: 'Change customer' })).toBeVisible();
   await page.evaluate(async (id) => {
     const mutations = '/src/lib/sync/mutations.ts';

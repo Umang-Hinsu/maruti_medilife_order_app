@@ -9,8 +9,9 @@ async function openDraft(page: Page, choose = true) {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'New order' })).toBeVisible();
   if (!choose) return;
-  const results = page.getByRole('list', { name: 'Matching customers' });
-  await results.getByRole('button', { name: /Fixture Customer/ }).click();
+  await page.getByRole('combobox', { name: 'Search customers' }).fill('fixture');
+  const results = page.getByRole('listbox', { name: 'Matching customers' });
+  await results.getByRole('option', { name: /Fixture Customer/ }).click();
   await expect(page.getByRole('button', { name: 'Change customer' })).toBeVisible();
 }
 
@@ -21,28 +22,53 @@ test('searches and changes active customers locally by party name', async ({ pag
     customerRevision: '0', snapshotAt: new Date().toISOString(), customers: [
       { id: firstId, name: 'River Pharmacy', address: 'First address', active: true, updatedAt: new Date().toISOString() },
       { id: secondId, name: 'River Pharmacy East', address: null, active: true, updatedAt: new Date().toISOString() },
+      ...Array.from({ length: 5 }, (_, index) => ({
+        id: randomUUID(), name: `River Pharmacy Branch ${index + 1}`, address: null, active: true,
+        updatedAt: new Date().toISOString(),
+      })),
     ],
   } } }));
   await openDraft(page, false);
-  const search = page.getByRole('searchbox', { name: 'Search customers' });
-  const results = page.getByRole('list', { name: 'Matching customers' });
-  await expect(results.getByRole('button')).toHaveCount(2);
+  const search = page.getByRole('combobox', { name: 'Search customers' });
+  const results = page.getByRole('listbox', { name: 'Matching customers' });
+  await search.focus();
+  await expect(results).toHaveCount(0);
+  await search.fill('iVeR pHa');
+  await expect(results.getByRole('option')).toHaveCount(7);
   const calls: string[] = [];
   page.on('request', (request) => { if (request.url().includes('/api/v1/')) calls.push(request.url()); });
+  await search.fill('   ');
+  await expect(results).toHaveCount(0);
   await search.fill('iVeR pHa');
-  await expect(results.getByRole('button')).toHaveCount(2);
+  expect(await results.evaluate((list) => ({
+    visibleRows: list.clientHeight / list.firstElementChild!.getBoundingClientRect().height,
+    scrollable: list.scrollHeight > list.clientHeight,
+  }))).toEqual({ visibleRows: 5, scrollable: true });
+  await search.press('ArrowUp');
+  await expect(results.getByRole('option', { selected: true })).toHaveText('River Pharmacy East');
+  await expect.poll(() => results.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
+  await search.press('Escape');
+  await expect(results).toHaveCount(0);
+  await expect(search).toHaveValue('iVeR pHa');
+  await search.click();
+  await expect(results).toBeVisible();
+  await page.getByRole('heading', { name: 'New order' }).click();
+  await expect(results).toHaveCount(0);
   await search.fill('River Pharmacy East');
-  await expect(results.getByRole('button')).toHaveCount(1);
-  await results.getByRole('button', { name: 'River Pharmacy East', exact: true }).click();
+  await expect(results.getByRole('option')).toHaveCount(1);
+  await search.press('ArrowDown');
+  await search.press('Enter');
+  await expect(results).toHaveCount(0);
   const change = page.getByRole('button', { name: 'Change customer' });
   await expect(change).toBeFocused();
   await expect(page.locator('.customer-picker-selected small')).toHaveCount(0);
   await change.click();
   await expect(search).toBeFocused();
+  await expect(results).toHaveCount(0);
   await search.fill('Inactive Customer');
-  await expect(page.getByText('No matching customers.', { exact: true })).toBeVisible();
+  await expect(page.getByText('No customers found', { exact: true })).toBeVisible();
   await search.fill('River Pharmacy');
-  await results.getByRole('button', { name: /River Pharmacy First address/ }).click();
+  await results.getByRole('option', { name: /River Pharmacy First address/ }).click();
   await expect(page.getByText('First address', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add customer', exact: true })).toHaveCount(0);
   expect(calls).toEqual([]);
@@ -53,6 +79,23 @@ test('searches and changes active customers locally by party name', async ({ pag
   });
   await page.getByRole('button', { name: 'Confirm order' }).click();
   await expect(page.getByText('Fixture stopped the order.', { exact: true })).toBeVisible();
+});
+
+test.describe('mobile customer selection', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 850 } });
+
+  test('selects a customer by touch and keeps the selection while building the order', async ({ page }) => {
+    await openDraft(page, false);
+    const search = page.getByRole('combobox', { name: 'Search customers' });
+    await search.tap();
+    await search.fill('xture');
+    await page.getByRole('option', { name: /Fixture Customer/ }).tap();
+    await expect(page.getByRole('listbox', { name: 'Matching customers' })).toHaveCount(0);
+    await page.getByLabel('Search products').fill('AILABLE');
+    await page.getByRole('combobox', { name: 'Company' }).selectOption({ label: 'Fixture Pharma' });
+    await addAvailableStock(page);
+    await expect(page.locator('.customer-picker-selected')).toContainText('Fixture Customer');
+  });
 });
 
 async function addAvailableStock(page: Page, quantity = '1') {
@@ -281,7 +324,9 @@ test('creates, edits and cancels against the isolated backend with authoritative
   await page.getByRole('button', { name: 'Order actions', exact: true }).click();
   await page.getByRole('link', { name: 'Edit order' }).click();
   await expect(page.getByText('ORD-000001', { exact: true })).toBeVisible();
+  await expect(page.locator('.order-historical-customer')).toContainText('Fixture Customer');
   await editAvailableStock(page, '3');
+  await expect(page.locator('.order-historical-customer')).toContainText('Fixture Customer');
   await page.screenshot({ path: info.outputPath('order-edit.png') });
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Confirmed total').locator('..')).toContainText('₹22.50');

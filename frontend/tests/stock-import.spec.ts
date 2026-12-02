@@ -134,7 +134,8 @@ test('two users share imported inventory, customer, order and billing changes th
       const bytes = (await response.body()).length;
       metrics[label] = { bytes, sql: Number(response.headers()['x-fixture-sql-statements']) };
     }
-    await other.getByRole('list', { name: 'Matching customers' }).getByRole('button', { name: /Integration Store/ }).click();
+    await other.getByRole('combobox', { name: 'Search customers' }).fill('integration');
+    await other.getByRole('option', { name: /Integration Store/ }).click();
     await other.getByRole('button', { name: 'Add Available Stock' }).click();
     await other.getByRole('button', { name: 'Add to order' }).click();
     await secondary.setOffline(true);

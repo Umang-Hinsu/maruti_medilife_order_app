@@ -135,7 +135,8 @@ test('defers updates, protects drafts and unknown requests, coordinates windows,
   const previous = await catalog(page);
   await page.getByRole('navigation', { name: 'Desktop navigation' }).getByRole('link', { name: 'Orders', exact: true }).click();
   await page.getByRole('link', { name: 'New order' }).click();
-  await page.getByRole('list', { name: 'Matching customers' }).getByRole('button', { name: /Fixture Customer/ }).click();
+  await page.getByRole('combobox', { name: 'Search customers' }).fill('fixture');
+  await page.getByRole('option', { name: /Fixture Customer/ }).click();
   await page.getByRole('button', { name: 'Add Available Stock' }).click();
   await page.getByRole('button', { name: 'Add to order' }).click();
 
