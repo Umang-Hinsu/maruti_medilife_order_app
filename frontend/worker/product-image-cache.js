@@ -23,9 +23,9 @@
     return result;
   }
 
-  async function announce(obsoleteUrls) {
+  async function announce(obsoleteUrls, cleared = false) {
     const windows = await self.clients.matchAll({ type: 'window' });
-    for (const window of windows) window.postMessage({ type: 'MARUTI_IMAGE_CACHE_CHANGED', obsoleteUrls });
+    for (const window of windows) window.postMessage({ type: 'MARUTI_IMAGE_CACHE_CHANGED', obsoleteUrls, cleared });
   }
 
   async function trim(cache, limit) {
@@ -155,7 +155,7 @@
     event.waitUntil(write(async () => {
       if (clear) await Promise.all(names.map((name) => caches.delete(name)));
       else await Promise.all(data.urls.map(async (url) => (await caches.open(names[index(url)])).delete(url)));
-      await announce(invalidate ? data.urls : undefined);
+      await announce(invalidate ? data.urls : undefined, clear);
       reply.postMessage(true);
     }).catch(() => reply.postMessage(false)));
   });

@@ -8,9 +8,11 @@ export function createSyncVersionReader<T extends PgQueryResultHKT>(getDb: () =>
   return async () => {
     const [state] = await getDb().select({
       inventoryRevision: inventoryState.revision, customerRevision: customerState.revision,
+      resetRevision: inventoryState.resetRevision,
     }).from(inventoryState).crossJoin(customerState);
     if (!state) throw new Error('Synchronization state row is missing');
-    return { inventoryRevision: state.inventoryRevision.toString(), customerRevision: state.customerRevision.toString() };
+    return { inventoryRevision: state.inventoryRevision.toString(), customerRevision: state.customerRevision.toString(),
+      ...(state.resetRevision > 0n ? { resetRevision: state.resetRevision.toString() } : {}) };
   };
 }
 

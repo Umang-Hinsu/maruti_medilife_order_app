@@ -13,8 +13,7 @@ export const orders = pgTable('orders', {
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   status: text().notNull(),
   customerSnapshot: jsonb('customer_snapshot').$type<{
-    name: string; contactPerson: string | null; mobile: string | null; address: string | null;
-    city: string | null; gstin: string | null;
+    name: string; address: string | null;
   }>(),
   totalQuantity: bigint('total_quantity', { mode: 'bigint' }).default(sql`0`).notNull(),
   totalAmount: numeric('total_amount', { precision: 30, scale: 2 }).default('0').notNull(),

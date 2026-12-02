@@ -1,14 +1,17 @@
 import { fileURLToPath } from 'node:url';
-import { Client } from '@neondatabase/serverless';
+import { writeFile } from 'node:fs/promises';
+import { Client, DatabaseError } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-serverless';
 import { migrate } from 'drizzle-orm/neon-serverless/migrator';
+import { inspectBusinessReset, resetBusinessData } from './business-reset.js';
 
 class DatabaseCommandError extends Error {}
 
 async function run() {
   const command = process.argv[2];
-  if (command !== 'check' && command !== 'migrate' && command !== 'image-cleanup') {
-    throw new DatabaseCommandError('Use db:check, db:migrate or images:cleanup.');
+  if (command !== 'check' && command !== 'migrate' && command !== 'image-cleanup'
+    && command !== 'reset-inspect' && command !== 'reset-business') {
+    throw new DatabaseCommandError('Use db:check, db:migrate, images:cleanup, db:reset:inspect or db:reset:business.');
   }
 
   const shouldMigrate = command === 'migrate';
@@ -16,7 +19,15 @@ async function run() {
   if (cleanup && process.env.IMAGE_CLEANUP_CONFIRM !== '1') {
     throw new DatabaseCommandError('Set IMAGE_CLEANUP_CONFIRM=1 for the intended cleanup target.');
   }
-  const urlKey = shouldMigrate || cleanup ? 'DATABASE_MIGRATION_URL' : 'DATABASE_URL';
+  const reset = command === 'reset-business';
+  const inspect = command === 'reset-inspect';
+  const direct = shouldMigrate || cleanup || reset || inspect;
+  const manifestPath = process.env.BUSINESS_RESET_MANIFEST;
+  const recoveryPoint = process.env.BUSINESS_RESET_RECOVERY_POINT;
+  if (reset && (process.env.BUSINESS_RESET_CONFIRM !== '1' || !manifestPath || !recoveryPoint)) {
+    throw new DatabaseCommandError('Set BUSINESS_RESET_CONFIRM=1, BUSINESS_RESET_MANIFEST and BUSINESS_RESET_RECOVERY_POINT for the verified target.');
+  }
+  const urlKey = direct ? 'DATABASE_MIGRATION_URL' : 'DATABASE_URL';
   const connectionString = process.env[urlKey];
   const target = URL.parse(connectionString ?? '');
   if (!connectionString || !target || !['postgres:', 'postgresql:'].includes(target.protocol)
@@ -26,7 +37,7 @@ async function run() {
   }
 
   const databaseName = decodeURIComponent(target.pathname.slice(1));
-  if ((shouldMigrate || cleanup) && (
+  if (direct && (
     target.hostname.split('.')[0]?.endsWith('-pooler')
     || target.hostname !== process.env.DATABASE_MIGRATION_HOST
     || databaseName !== process.env.DATABASE_MIGRATION_NAME
@@ -61,17 +72,60 @@ async function run() {
       const result = await createImageMutations(() => database).cleanup();
       console.log(`Processed ${result.processed}, cleared ${result.deleted}, pending retry ${result.pending}.`);
     }
+    if (inspect) {
+      const columns = await client.query(`select column_name, data_type, is_nullable, column_default
+        from information_schema.columns where table_schema = 'public' and table_name = 'customers'
+        order by ordinal_position`);
+      const indexes = await client.query(`select indexname from pg_indexes
+        where schemaname = 'public' and tablename = 'customers' order by indexname`);
+      const { rows: [objects] } = await client.query<{
+        image_journal: boolean; migration_journal: boolean; sequence: boolean; order_default: string | null;
+      }>(`select to_regclass('public.product_image_mutations') is not null as image_journal,
+        to_regclass('drizzle.__drizzle_migrations') is not null as migration_journal,
+        to_regclass('public.order_number_seq') is not null as sequence,
+        (select column_default from information_schema.columns where table_schema = 'public'
+          and table_name = 'orders' and column_name = 'order_number') as order_default`);
+      const migrations = objects.migration_journal
+        ? (await client.query('select created_at::text from drizzle.__drizzle_migrations order by created_at')).rows : [];
+      const summary = objects.image_journal ? await inspectBusinessReset((statement) => client.query(statement)) : undefined;
+      console.log(JSON.stringify({ counts: summary?.counts, pendingImageOperations: summary?.pending_images,
+        retainedImageFiles: summary?.retained_images.length, customerColumns: columns.rows,
+        customerIndexes: indexes.rows, appliedMigrationTimestamps: migrations, databaseObjects: objects }));
+    }
+    if (reset) {
+      await client.query('begin');
+      try {
+        await client.query('select pg_advisory_xact_lock(1591480482, 2)');
+        const summary = await resetBusinessData((statement) => client.query(statement), async (manifest) => {
+          await writeFile(manifestPath!, JSON.stringify({ recoveryPoint, ...manifest }, null, 2), { flag: 'wx', mode: 0o600 });
+        });
+        await client.query('commit');
+        console.log(JSON.stringify(summary));
+      } catch (error) {
+        await client.query('rollback');
+        console.error('Business reset transaction rolled back.');
+        if (error instanceof Error && error.message === 'Resolve image operations and pending cleanup before resetting business data.') {
+          throw new DatabaseCommandError(error.message);
+        }
+        throw error;
+      }
+    }
   } finally {
     await client.end();
   }
 }
 
 run().catch((error: unknown) => {
-  // Driver errors may include connection details. Print only an allowlisted SQLSTATE.
-  const code = typeof error === 'object' && error !== null && 'code' in error
-    && typeof error.code === 'string' && /^[0-9A-Z]{5}$/.test(error.code)
-    ? ` (${error.code})` : '';
-  const safeMessage = error instanceof DatabaseCommandError ? error.message : `Database command failed${code}.`;
-  console.error(safeMessage);
+  // Raw driver messages and DETAIL fields can contain connection data or row values.
+  const pgError = error instanceof DatabaseError ? error : undefined;
+  const code = pgError?.code && /^[0-9A-Z]{5}$/.test(pgError.code) ? pgError.code : undefined;
+  const fields = [code && `SQLSTATE ${code}`,
+    pgError?.table && /^[a-z_][a-z0-9_]*$/.test(pgError.table) && `table ${pgError.table}`,
+    pgError?.constraint && /^[a-z_][a-z0-9_]*$/.test(pgError.constraint) && `constraint ${pgError.constraint}`,
+  ].filter(Boolean).join(', ');
+  const detail = code === '23001' ? ' A RESTRICT constraint blocked the change because dependent rows still exist.'
+    : code === '23503' ? ' The change violates a foreign key constraint.' : '';
+  console.error(error instanceof DatabaseCommandError ? error.message
+    : `Database command failed${fields ? ` (${fields})` : ''}.${detail}`);
   process.exitCode = 1;
 });

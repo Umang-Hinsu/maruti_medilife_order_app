@@ -109,11 +109,12 @@ export function createOrderStore<T extends PgQueryResultHKT>(getDb: () => Invent
         let order: typeof orders.$inferSelect | undefined;
         let customerSnapshot: typeof orders.$inferSelect['customerSnapshot'];
         if (creating) {
-          const [customer] = await tx.select().from(customers).where(eq(customers.id, request.body.customerId)).for('share');
+          const [customer] = await tx.select({ name: customers.name, address: customers.address, active: customers.active })
+            .from(customers).where(eq(customers.id, request.body.customerId)).for('share');
           if (!customer) fail(404, 'CUSTOMER_NOT_FOUND', 'Customer was not found.');
           if (!customer.active) fail(409, 'CUSTOMER_INACTIVE', 'Customer is inactive.');
-          const { name, contactPerson, mobile, address, city, gstin } = customer;
-          customerSnapshot = { name, contactPerson, mobile, address, city, gstin };
+          const { name, address } = customer;
+          customerSnapshot = { name, address };
         } else {
           [order] = await tx.select().from(orders).where(eq(orders.id, request.id)).for('update');
           if (!order) fail(404, 'ORDER_NOT_FOUND', 'Order was not found.');

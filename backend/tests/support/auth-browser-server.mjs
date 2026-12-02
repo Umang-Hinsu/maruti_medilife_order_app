@@ -28,6 +28,8 @@ export async function startAuthBrowserServer() {
   } });
   try {
     await migrate(db, { migrationsFolder: fileURLToPath(new URL('../../drizzle/', import.meta.url)) });
+    // Existing browser scenarios start from synthetic revision zero. The migration upgrade has its own regression test.
+    await db.update(schema.customerState).set({ revision: 0n });
     const passwordHash = await bcrypt.hash('test-only password', 4);
     const [firstUser, secondUser] = await db.insert(schema.users).values([
       { username: 'browser-active', passwordHash },
@@ -45,7 +47,7 @@ export async function startAuthBrowserServer() {
       { name: 'Fixture Customer', address: 'Fixture address' },
       { name: 'Inactive Customer', active: false },
     ]).returning();
-    const customerSnapshot = { name: customer.name, contactPerson: null, mobile: null, address: customer.address, city: null, gstin: null };
+    const customerSnapshot = { name: customer.name, address: customer.address };
     const seededOrders = await db.insert(schema.orders).values([
       { customerId: customer.id, customerSnapshot, totalAmount: '15.00', totalQuantity: 2n, createdBy: firstUser.id, status: 'PENDING_BILLING', orderNumber: 'ORD-FIXTURE-PENDING', idempotencyKey: 'fixture-pending' },
       { customerId: customer.id, customerSnapshot, totalAmount: '15.00', totalQuantity: 2n, createdBy: secondUser.id, status: 'BILLED', orderNumber: 'ORD-FIXTURE-BILLED', idempotencyKey: 'fixture-billed' },

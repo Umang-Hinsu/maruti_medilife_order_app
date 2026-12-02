@@ -83,3 +83,7 @@ The isolated two-user workflow verifies post-import cache installation, customer
 Successful inventory snapshots and image deltas compare authoritative image versions and URLs, then publish obsolete variants after the IndexedDB commit. A failed or stale response does not modify image caches. Missing products retain their cached variants during soft deactivation. Stock, MRP, customer and unrelated revision changes leave image caches intact. Manual thumbnail preparation reads the verified catalog and uses only direct public CDN delivery.
 
 Phase 25C repeated the separate revision and ETag checks, stale response checks, cache invalidation and logout teardown. See the [regression report](INTEGRATION_TEST_REPORT.md).
+
+## Phase 25D reset synchronization
+
+Dexie version 5 refreshes the customer store and its validator. Inventory rows, image caches and other account metadata stay in place during this upgrade. The customer snapshot uses the customers-v3 validator. The combined version response publishes resetRevision after a reset so older clients can request the snapshot on upgrade, even if they already cached the inventory revision. An advanced snapshot reset marker clears only the two dedicated product image caches. Ordinary deactivation continues to preserve retained image files.

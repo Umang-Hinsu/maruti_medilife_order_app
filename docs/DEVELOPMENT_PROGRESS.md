@@ -45,3 +45,7 @@ Actual ImageKit CORS and production performance remain blocked because the local
 The candidate was reviewed against base commit `508a93c`. ProductLedger.XLS exists locally and passed read-only parsing. All database mutations in this phase ran against disposable PGlite with synthetic records, and provider calls used mocks or the isolated HTTPS image fixture. The runtime database configured in the local .env is an unverified target and was never opened. Existing hosted deployment IDs and plans were unavailable.
 
 The release sequence, pending migration review, recovery instructions and blockers are in [Production readiness](PRODUCTION_READINESS.md). Final test counts and measurements are in [Integration test report](INTEGRATION_TEST_REPORT.md). No production approval was implied by starting Phase 25C. Next task is identifying the existing Vercel and Neon targets through read-only access and verifying live ImageKit against a separately authorized isolated folder. The production migration and deployment checkpoint remains closed.
+
+## Phase 25D
+
+The local customer migration drops four legacy columns and two indexes. The image screen releases navigation after a failed or uncertain request and retains the retry payload during in-app navigation. Two forward migrations and a guarded reset command prepare the existing database for fresh business testing. See the bug fix report and deployment runbook for local evidence and hosted prerequisites.

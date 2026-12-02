@@ -78,6 +78,20 @@
       "when": 1796131183676,
       "tag": "0010_product_image_mutations",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796131183677,
+      "tag": "0011_remove_legacy_customer_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796131183678,
+      "tag": "0012_inventory_reset_revision",
+      "breakpoints": true
     }
   ]
 }

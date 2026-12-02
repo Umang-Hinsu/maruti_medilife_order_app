@@ -4,8 +4,7 @@ import { expect, test } from './browser-test';
 
 const endpoint = '**/api/v1/customers';
 const fixture = {
-  id: randomUUID(), name: 'River Pharmacy', contactPerson: 'Amit', mobile: '+919876543210',
-  city: 'Surat', address: 'Test address', gstin: null, active: true,
+  id: randomUUID(), name: 'River Pharmacy', address: 'Test address', active: true,
   createdAt: '2026-11-29T00:00:00.000Z', updatedAt: '2026-11-29T00:00:00.000Z',
 };
 async function signIn(page: Page) {
@@ -329,7 +328,7 @@ test('selector clears a customer that becomes inactive and does not fetch candid
     const { getCachedCustomer } = await import(repository);
     const current = (await getCachedCustomer(id)).data;
     await applyCustomerResult({
-      data: { ...current, address: null, gstin: null, active: false },
+      data: { ...current, address: null, active: false },
       previousCustomerRevision: '0', customerRevision: '1',
     });
   }, id);

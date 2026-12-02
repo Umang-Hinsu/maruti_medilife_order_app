@@ -4,6 +4,7 @@ export const revisionSchema = z.string().regex(/^(0|[1-9][0-9]*)$/);
 export const versionSchema = z.object({ data: z.object({
   inventoryRevision: revisionSchema,
   customerRevision: revisionSchema,
+  resetRevision: revisionSchema.optional(),
 }) });
 const date = z.iso.datetime({ offset: true });
 const id = z.uuid();
@@ -30,6 +31,7 @@ const customer = company.extend({
 const unique = (rows: { id: string }[]) => new Set(rows.map((row) => row.id)).size === rows.length;
 export const inventorySnapshotSchema = z.object({ data: z.object({
   inventoryRevision: revisionSchema, snapshotAt: date,
+  resetRevision: revisionSchema.optional(),
   companies: z.array(company).refine(unique),
   products: z.array(product).refine(unique),
 }).refine(({ companies, products }) => {

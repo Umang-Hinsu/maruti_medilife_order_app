@@ -28,6 +28,7 @@ describe('optional ImageKit configuration', () => {
   it('validates credentials syntax, HTTPS endpoint and timeout without requiring a public key', () => {
     expect(config).toMatchObject({ urlEndpoint, timeoutMs: 8000 });
     expect(parseImageKitConfig({ ...input, IMAGEKIT_PUBLIC_KEY: 'public_fixture', IMAGEKIT_TIMEOUT_MS: '1000' })?.timeoutMs).toBe(1000);
+    expect(parseImageKitConfig({ ...input, IMAGEKIT_PUBLIC_KEY: '' })).toBeDefined();
     for (const invalid of [
       {}, { IMAGEKIT_PRIVATE_KEY: input.IMAGEKIT_PRIVATE_KEY },
       { ...input, IMAGEKIT_PRIVATE_KEY: 'bad' }, { ...input, IMAGEKIT_TIMEOUT_MS: '30' },

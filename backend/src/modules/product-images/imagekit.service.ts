@@ -64,6 +64,9 @@ function mapProviderError(error: unknown, action: 'UPLOAD' | 'DELETE') {
   if (status === 401 || status === 403) {
     return new ProductImageError(502, 'IMAGE_STORAGE_AUTH_FAILED', 'Image storage could not authenticate the request.');
   }
+  if (action === 'UPLOAD' && (status === 400 || status === 422)) {
+    return new ProductImageError(422, 'IMAGE_UPLOAD_REJECTED', 'Image storage rejected this file. Choose another image or contact support.');
+  }
   return new ProductImageError(502, `IMAGE_${action}_FAILED`,
     action === 'UPLOAD' ? 'The image could not be uploaded.' : 'The image could not be deleted.');
 }

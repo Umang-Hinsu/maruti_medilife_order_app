@@ -67,7 +67,8 @@ export function refreshCaches() {
       const version = await fetchSyncVersions(signal);
       const targets = { inventory: version.inventoryRevision, customers: version.customerRevision };
       publish({ versionCheckedAt: new Date().toISOString(), targets });
-      const results = await Promise.allSettled(datasets.map((key) => synchronizeSnapshot(key, targets[key], scope!)));
+      const results = await Promise.allSettled(datasets.map((key) =>
+        synchronizeSnapshot(key, targets[key], scope!, key === 'inventory' ? version.resetRevision : undefined)));
       step = 'storage';
       const times = await readTimes(scope);
       const failedDatasets = datasets.filter((_, index) => results[index].status === 'rejected');

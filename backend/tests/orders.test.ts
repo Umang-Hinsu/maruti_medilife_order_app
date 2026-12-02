@@ -52,7 +52,7 @@ afterAll(() => pg.close());
 
 async function seed(label: string, stock = 10) {
   const [company] = await db.insert(schema.companies).values({ name: label + ' Company' }).returning();
-  const [customer] = await db.insert(schema.customers).values({ name: label + ' Store', city: 'Surat' }).returning();
+  const [customer] = await db.insert(schema.customers).values({ name: label + ' Store', address: 'Surat' }).returning();
   const [a, b] = await db.insert(schema.products).values([
     { companyId: company.id, name: 'Alpha', packing: 'Box', stockQuantity: stock, reportedClosing: stock, mrp: '0.10' },
     { companyId: company.id, name: 'Beta', packing: 'Bag', stockQuantity: stock, reportedClosing: stock, mrp: '0.20' },
@@ -87,7 +87,7 @@ it('requires auth for every route and confirms multiple products using exact MRP
   const result = first.body.data;
   expect(result.order).toMatchObject({
     orderNumber: 'ORD-000001', status: 'PENDING_BILLING', totalQuantity: '5', totalAmount: '0.70',
-    revision: 1, customerSnapshot: { name: customer.name, city: 'Surat' },
+    revision: 1, customerSnapshot: { name: customer.name, address: 'Surat' },
     items: [{ lineTotal: '0.30', mrpSnapshot: '0.10' }, { lineTotal: '0.40', mrpSnapshot: '0.20' }],
   });
   expect(result.inventoryRevision).toBe(String(before.revision + 1n));

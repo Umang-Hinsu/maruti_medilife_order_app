@@ -17,6 +17,11 @@ import '../stock-import/stock-import.css';
 
 type Selection = Awaited<ReturnType<typeof compressProductImage>> & { name: string; originalSize: number; version: string; url: string };
 type Operation = { requestId: string; version: string; file?: Blob };
+const unresolvedOperations = new Map<string, Operation>();
+const uncertainMessage = 'The outcome could not be confirmed. Retry the same image operation.';
+useAuth.subscribe((state, previous) => {
+  if (state.user?.id !== previous.user?.id) unresolvedOperations.clear();
+});
 const bytes = (size: number) => size < 1000 ? `${size} B` : `${(size / 1000).toFixed(1)} KB`;
 
 export function ProductImageManagement({ product }: { product: ProductSnapshotRow }) {
@@ -30,20 +35,26 @@ export function ProductImageManagement({ product }: { product: ProductSnapshotRo
   const [compressing, setCompressing] = useState(false);
   const [action, setAction] = useState<{ mode: 'replace' | 'remove'; version: string }>();
   const [busy, setBusy] = useState('');
-  const [uncertain, setUncertain] = useState<Operation>();
+  const [uncertain, setUncertain] = useState(() => unresolvedOperations.get(product.id));
   const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => unresolvedOperations.has(product.id) ? uncertainMessage : '');
   const [review, setReview] = useState(false);
   const { browserOnline, onlineOperationsAvailable } = useConnectivity();
   const locked = Boolean(busy || uncertain);
   const changed = Boolean(selection && selection.version !== version);
-  usePwaUpdateGuard(Boolean(selection || compressing || locked || action));
-  const blocker = useBlocker(({ nextLocation }) => locked && Boolean(useAuth.getState().user) && nextLocation.pathname !== '/login');
+  usePwaUpdateGuard(Boolean((selection && !uncertain) || compressing || busy || action));
+  const blocker = useBlocker(({ nextLocation }) => Boolean(busy) && Boolean(useAuth.getState().user) && nextLocation.pathname !== '/login');
   useEffect(() => { if (blocker.state === 'blocked') blocker.reset(); }, [blocker]);
-  useBeforeUnload((event) => { if (locked) event.preventDefault(); });
+  useBeforeUnload((event) => { if (busy) event.preventDefault(); });
   useEffect(() => () => { compression.current?.abort(); upload.current?.abort(); }, []);
   const preview = selection?.url;
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  function rememberUncertain(operation?: Operation) {
+    if (operation) unresolvedOperations.set(product.id, operation);
+    else unresolvedOperations.delete(product.id);
+    setUncertain(operation);
+  }
 
   async function choose(files: FileList | null) {
     if (locked || !files?.length) return;
@@ -100,11 +111,11 @@ export function ProductImageManagement({ product }: { product: ProductSnapshotRo
       const parsed = imageDeltaSchema.safeParse(data);
       if (!parsed.success || parsed.data.id !== product.id || parsed.data.imageVersion === undefined
         || parsed.data.imageUrl === undefined || parsed.data.imageUpdatedAt === undefined) {
-        setUncertain(operation);
+        rememberUncertain(operation);
         setError('The server response could not be verified. Retry the same operation.');
         return;
       }
-      setUncertain(undefined);
+      rememberUncertain();
       setReview(false);
       setSelection(undefined);
       await applyProductImageResult(data).catch(() => undefined);
@@ -122,10 +133,10 @@ export function ProductImageManagement({ product }: { product: ProductSnapshotRo
       if (!apiError || ['NETWORK_ERROR', 'TIMEOUT', 'REQUEST_FAILED', 'IMAGE_MUTATION_PENDING', 'INTERNAL_ERROR'].includes(code ?? '')
         || (code?.startsWith('HTTP_') && (apiError.status ?? 0) >= 500)
         || (uncertain && [401, 403, 429].includes(apiError.status ?? 0))) {
-        setUncertain(operation);
-        setError('The outcome could not be confirmed. Retry the same image operation.');
+        rememberUncertain(operation);
+        setError(uncertainMessage);
       } else {
-        setUncertain(undefined);
+        rememberUncertain();
         setError(apiError.message);
         if (code === 'IMAGE_VERSION_CONFLICT' || code === 'IMAGE_UPLOAD_UNRESOLVED') {
           setReview(true);

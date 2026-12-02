@@ -58,7 +58,7 @@ export function createCustomerStore<T extends PgQueryResultHKT>(
       return getDb().transaction(async (tx) => {
         const state = await readState(tx);
         const customerRevision = state.revision.toString();
-        const etag = `W/"customers-v2-${customerRevision}"`;
+        const etag = `W/"customers-v3-${customerRevision}"`;
         if (matchesSnapshotETag(ifNoneMatch, etag)) return { etag };
         const activeCustomers = await tx.select(listFields).from(customers).where(eq(customers.active, true))
           .orderBy(asc(lowerName), asc(customers.id));

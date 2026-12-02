@@ -87,3 +87,13 @@ where table_schema = 'public' and table_name = 'products'
 ```
 
 For rollback, use `vercel rollback <recorded-previous-deployment-id> --scope <verified-team>` in the affected project after the operator verifies the target and consequence. Application rollback retains the deployed schema and business writes.
+
+## Phase 25D reset and coordinated release
+
+Use the existing Vercel projects and confirm the destination on Neon before connecting. Review the applied Drizzle journal and arrange a recovery point. Keep business writes paused from preflight through the final reset and release verification. Obtain the required deployment approval before cutover. Stage the new backend first and ensure previous backend code cannot process requests across the destructive customer schema change. Apply reviewed migrations through 0012, promote the backend, and verify its schema and health before promoting the frontend and resuming writes.
+
+From the repository root, use npm --prefix backend run db:reset:inspect after configuring DATABASE_MIGRATION_URL, DATABASE_MIGRATION_HOST and DATABASE_MIGRATION_NAME for the verified direct Neon target. After verifying the recovery point, set BUSINESS_RESET_RECOVERY_POINT to its reference, BUSINESS_RESET_MANIFEST to a new private file outside the repository, and BUSINESS_RESET_CONFIRM to 1 for the authorized run. Execute npm --prefix backend run db:reset:business while business writes remain paused.
+
+The transaction preserves login users, password hashes, sessions, schema and migration history. It refuses to proceed while an image operation or cleanup task is unresolved. Review those records and reconcile them before proceeding. Separate authorization is required before cloud deletion. The private manifest lists previously assigned ImageKit assets retained in cloud storage. Verify the final table counts and check the unapplied sequence state without calling nextval or inserting a test order. The first business order after reset should receive ORD-000001.
+
+The manifest is written before deletion and remains on disk if the database transaction rolls back. Keep it as a record of the attempt and configure a fresh manifest path before retrying.

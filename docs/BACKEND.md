@@ -113,3 +113,7 @@ Apply migration `0008_sequential_order_numbers.sql` separately. The existing ord
 ## Product image infrastructure
 
 Phase 25B.1 adds an optional ImageKit service and Sharp WebP validation. The service creates the client lazily, consumes buffers and normalizes provider authentication, quota, timeout, rate-limit, upload and deletion failures. It verifies the provider's immutable path before deleting by file ID. A provider 404 counts as an already missing file. The legacy authenticated path endpoint retains relative-path compatibility and refuses managed rows and reserved managed paths. Phase 25B.2 exposes authenticated multipart POST and JSON DELETE image routes. The durable journal records the upload path before contacting ImageKit, commits assignment and revision changes together and retains deletion work for bounded retries. See [Image management](IMAGE_MANAGEMENT.md).
+
+## Phase 25D business reset
+
+The maintenance runner locks inventory and customer revisions and deletes testing records in explicit foreign-key order in one transaction. It advances both revisions and restarts the order-number sequence after removing orders. Authentication data is preserved. The runner stops on pending image operations or cleanup records and records assigned provider file references in a private manifest.

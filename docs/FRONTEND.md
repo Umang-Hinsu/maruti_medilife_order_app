@@ -148,3 +148,7 @@ The production app offers installation and deferred updates through Account. See
 ## Isolated workflow test
 
 Set `MARUTI_BUSINESS_WORKFLOW=1` and run `npm run test -- stock-import.spec.ts -g "two users share"` from `frontend/`. The workflow uses a dedicated fixture because it changes inventory and order state.
+
+## Phase 25D image navigation
+
+Pending image results allow the user to navigate and return to the product to retry the original operation. Login changes discard the browser memory used for the retry. The backend journal remains authoritative.

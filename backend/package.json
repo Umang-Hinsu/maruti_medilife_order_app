@@ -14,6 +14,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:check": "npm run build && node --env-file-if-exists=.env dist/local/database.js check",
+    "db:reset:inspect": "npm run build && node --env-file-if-exists=.env dist/local/database.js reset-inspect",
+    "db:reset:business": "npm run build && node --env-file-if-exists=.env dist/local/database.js reset-business",
     "db:migrate": "npm run build && node --env-file-if-exists=.env dist/local/database.js migrate",
     "images:cleanup": "npm run build && node --env-file-if-exists=.env dist/local/database.js image-cleanup",
     "user:create": "npm run build && node --env-file-if-exists=.env dist/local/create-user.js"

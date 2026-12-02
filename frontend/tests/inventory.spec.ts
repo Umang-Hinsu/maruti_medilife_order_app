@@ -354,6 +354,9 @@ test('compresses and retries a managed upload, then replaces and removes it from
   await page.getByRole('button', { name: 'Add image' }).click();
   await expect(page.getByRole('alert')).toContainText('outcome could not be confirmed');
   await expect(page.getByRole('button', { name: 'Add image' })).toBeDisabled();
+  await page.getByRole('navigation', { name: 'Desktop navigation' }).getByRole('link', { name: 'Customers' }).click();
+  await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
+  await page.goBack();
   await page.getByRole('button', { name: 'Retry image operation' }).click();
   await expect(page.getByRole('alert')).toContainText('outcome could not be confirmed');
   await page.getByRole('button', { name: 'Retry image operation' }).click();

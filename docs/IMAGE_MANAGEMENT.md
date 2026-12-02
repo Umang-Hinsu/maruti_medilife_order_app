@@ -60,3 +60,7 @@ The production-build worker was exercised in Edge against a local HTTPS fixture.
 The successful preparation left 588 response-body bytes in the thumbnail cache. These single-color fixtures verify cache behavior and do not estimate real product-photo sizes or production CDN latency.
 
 Phase 25C repeated this verification on the production build. Hosted ImageKit testing remains subject to the isolated-provider authorization and configuration recorded in [Production readiness](PRODUCTION_READINESS.md).
+
+## Phase 25D image recovery
+
+After a failed or uncertain upload, the image screen releases navigation and allows unrelated work. The original operation remains retryable for that product during in-app navigation. A known provider rejection returns a specific error without starting another upload automatically. Review Vercel logs, the migration journal and the ImageKit environment before diagnosing a hosted failure.

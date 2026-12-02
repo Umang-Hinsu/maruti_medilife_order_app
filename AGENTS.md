@@ -130,3 +130,9 @@ If a design reference is missing or unclear, report it instead of inventing a re
 - Verify existing production project IDs, roots, URLs and plan, Neon target and migration journal, recovery point and hosted environment before a production release.
 - Keep regression mutations on disposable databases and mocked or separately authorized isolated image storage. Production smoke tests use existing records and read-only business flows.
 - Obtain explicit approval before production migrations, any push that triggers production deployments, or backend and frontend deployment. Use the ordered sequence in docs/PRODUCTION_READINESS.md.
+
+## Phase 25D maintenance
+
+- Keep the six approved customer columns and preserve historical customer names and addresses in orders.
+- Reset the order sequence only inside the approved testing-data reset after deleting orders. Advance inventory and customer revisions and preserve authentication and migration records.
+- Verify recovery and coordinate backend cutover before applying destructive schema changes. Treat cloud asset deletion as a separate operation.

@@ -179,7 +179,7 @@ test('initial sync, reuse and indexed search use the real backend contracts', as
   expect(exposedHeaders).toContain('ETag');
   expect([...calls].sort()).toEqual([...apiPaths].sort());
   const stored = await run(page, 'inspect');
-  expect(stored.version).toBe(4);
+  expect(stored.version).toBe(5);
   expect(stored.products).toHaveLength(2);
   expect(stored.customers).toHaveLength(1);
   expect(stored.metadata).toHaveLength(3);
@@ -389,4 +389,39 @@ test('unavailable IndexedDB keeps sign-in usable and reports the cache failure',
   await signIn(page);
   await page.getByRole('navigation', { name: 'Desktop navigation' }).getByRole('link', { name: 'Data synchronization' }).click();
   await expect(page.getByText('Local storage is unavailable.', { exact: false })).toBeVisible();
+});
+
+test('applies a business reset snapshot and removes only product image caches', async ({ page }) => {
+  await signIn(page);
+  await ready(page);
+  const initial = await run(page, 'inspect');
+  await run(page, 'updateImage', initial.products[0].id, 'images/before-reset.png');
+  await openSync(page);
+  await expect(syncHeading(page, 'All data up to date')).toBeVisible();
+  await page.evaluate(async () => {
+    await Promise.all(['maruti-product-thumbnails-v1', 'maruti-product-full-images-v1', 'fixture-shell']
+      .map((key) => caches.open(key)));
+  });
+  const { metadata } = await run(page, 'inspect');
+  const revision = (dataset: 'inventory' | 'customers') => {
+    const row = metadata.find((item) => item.key === dataset);
+    if (!row || row.key === 'owner') throw new Error(`Missing ${dataset} revision`);
+    return row.revision;
+  };
+  // An older installed frontend may already have stored this inventory revision without the reset marker.
+  const inventoryRevision = revision('inventory');
+  const customerRevision = (BigInt(revision('customers')) + 1n).toString();
+  const resetAt = new Date().toISOString();
+  await page.route(versionPath, (route) => route.fulfill({ json: { data: {
+    inventoryRevision, customerRevision, resetRevision: inventoryRevision,
+  } } }));
+  await page.route(snapshotPath('inventory'), (route) => route.fulfill({ json: { data: {
+    inventoryRevision, resetRevision: inventoryRevision, snapshotAt: resetAt, companies: [], products: [],
+  } } }));
+  await page.route(snapshotPath('customers'), (route) => route.fulfill({ json: { data: {
+    customerRevision, snapshotAt: resetAt, customers: [],
+  } } }));
+  await page.getByRole('button', { name: 'Refresh data' }).click();
+  await expect.poll(() => run(page, 'inspect')).toMatchObject({ companies: [], products: [], customers: [] });
+  await expect.poll(() => page.evaluate(() => caches.keys())).toEqual(['fixture-shell']);
 });

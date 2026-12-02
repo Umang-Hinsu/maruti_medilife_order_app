@@ -55,6 +55,7 @@ export function ProductImageCachePanel({ revision }: { revision?: string }) {
     let debounce: number | undefined;
     const change = (event: MessageEvent) => {
       if (event.data?.type !== 'MARUTI_IMAGE_CACHE_CHANGED') return;
+      if (event.data.cleared) download.current?.abort();
       window.clearTimeout(debounce);
       debounce = window.setTimeout(() => update((value) => value + 1), 200);
     };

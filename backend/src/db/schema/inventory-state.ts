@@ -11,6 +11,7 @@ export const inventoryState = pgTable(
       .default(sql`0`)
       .notNull(),
     stockImportGeneration: bigint('stock_import_generation', { mode: 'bigint' }).default(sql`0`).notNull(),
+    resetRevision: bigint('reset_revision', { mode: 'bigint' }).default(sql`0`).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

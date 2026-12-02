@@ -98,7 +98,8 @@ export function createCatalogStore<T extends PgQueryResultHKT>(getDb: () => Inve
         const activeProducts = await tx.select(catalogProduct).from(products)
           .innerJoin(companies, eq(products.companyId, companies.id))
           .where(activeProduct).orderBy(...productOrder);
-        return { etag, data: { inventoryRevision, snapshotAt: state.updatedAt, companies: activeCompanies, products: activeProducts } };
+        return { etag, data: { inventoryRevision, resetRevision: state.resetRevision.toString(),
+          snapshotAt: state.updatedAt, companies: activeCompanies, products: activeProducts } };
       }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
     },
   };

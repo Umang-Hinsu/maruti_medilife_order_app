@@ -102,8 +102,7 @@ test('prints a multi-page A4 PDF while hiding application controls', async ({ pa
   await page.route(`**/api/v1/orders/${id}/invoice`, (route) => route.fulfill({ json: { data: {
     businessName: 'Maruti Medilife', documentType: 'ORDER_DOCUMENT', officialTaxInvoice: false,
     orderNumber: 'ORDER-MULTI-PAGE', orderDate: '2026-11-28T20:10:00Z', status: 'BILLED',
-    customer: { name: 'A long historical customer name '.repeat(4), address: 'Line 1\nLine 2', contactPerson: null,
-      mobile: null, city: 'Surat', gstin: null },
+    customer: { name: 'A long historical customer name '.repeat(4), address: 'Line 1\nLine 2' },
     items, totalQuantity: '240', totalAmount: '1800.00', externalBillNumber: 'PH-HISTORY',
     billingReconciliationRequired: true, orderRevision: 5,
   } } }));

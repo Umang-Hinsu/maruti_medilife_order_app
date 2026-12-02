@@ -21,13 +21,17 @@ const cdn = 'https://ik.imagekit.io/fixture';
 const files = new Map<string, { fileId: string; filePath: string; size: number; url: string }>();
 let uploads = 0;
 let timeoutOnce = false;
-let rejectOnce = false;
+let rejectOnce: number | undefined;
 let failDelete = false;
 let time = Date.now();
 const storage = createProductImageStorage({ urlEndpoint: cdn, privateKey: 'private_fixture', timeoutMs: 1000 }, { scope: 'test', provider: {
   upload: async ({ folder, name, bytes }) => {
     uploads++;
-    if (rejectOnce) { rejectOnce = false; throw { status: 429 }; }
+    if (rejectOnce) {
+      const status = rejectOnce;
+      rejectOnce = undefined;
+      throw { status };
+    }
     const filePath = folder + '/' + name;
     const file = { fileId: randomBytes(12).toString('hex'), filePath, url: cdn + filePath, size: bytes.length };
     files.set(file.fileId, file);
@@ -145,8 +149,14 @@ it('keeps the assigned image and customer revision on provider rejection and ser
   expect(uploads).toBe(initialCalls + 1);
   const assigned = await row(id);
 
-  rejectOnce = true;
+  rejectOnce = 429;
   await send(id, '1').expect(503).expect(({ body }) => expect(body.error.code).toBe('IMAGE_STORAGE_RATE_LIMITED'));
+  const rejected = randomUUID();
+  rejectOnce = 422;
+  await send(id, '1', rejected).expect(422).expect(({ body }) => expect(body.error.code).toBe('IMAGE_UPLOAD_REJECTED'));
+  const uploadsAtRejection = uploads;
+  await send(id, '1', rejected).expect(422);
+  expect(uploads).toBe(uploadsAtRejection);
   expect(await row(id)).toMatchObject({ imageFileId: assigned.imageFileId, imageVersion: 1n });
   expect(files.has(assigned.imageFileId!)).toBe(true);
   const after = await readVersion();

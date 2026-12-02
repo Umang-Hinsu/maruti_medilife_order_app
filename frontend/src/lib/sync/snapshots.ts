@@ -1,16 +1,17 @@
 import { api } from '@/lib/api/client';
 import type { Dataset } from '@/lib/db/cache';
-import { cacheableVariant, invalidateProductImages } from '@/lib/pwa/image-cache';
+import { cacheableVariant, clearProductImageCaches, invalidateProductImages } from '@/lib/pwa/image-cache';
 import { customerSnapshotSchema, inventorySnapshotSchema, older } from './contracts';
 import { db, indexName, markStale, putMetadata, requiredRevision, scopeFields, scoped, validMetadata, type SyncContext } from './storage';
 
-export async function synchronizeSnapshot(dataset: Dataset, target: string, scope: SyncContext) {
+export async function synchronizeSnapshot(dataset: Dataset, target: string, scope: SyncContext, expectedReset?: string) {
   const local = await scoped(scope, 'rw', async () => {
     const row = await validMetadata(dataset, scope);
-    if (row && !row.requiredRevision && !older(row.revision, target)) return { current: true as const };
+    const resetPending = Boolean(expectedReset && older(row?.resetRevision ?? '0', expectedReset));
+    if (row && !resetPending && !row.requiredRevision && !older(row.revision, target)) return { current: true as const };
     const required = await requiredRevision(dataset, scope);
     if (!required || older(required, target)) await markStale(dataset, scope, target);
-    return { current: false as const, etag: row?.etag, revision: row?.revision };
+    return { current: false as const, etag: resetPending ? undefined : row?.etag, revision: row?.revision };
   });
   if (local.current) return;
 
@@ -35,18 +36,20 @@ export async function synchronizeSnapshot(dataset: Dataset, target: string, scop
   }
 
   const inventory = dataset === 'inventory' ? inventorySnapshotSchema.parse(response.data).data : undefined;
+  if (expectedReset && older(inventory?.resetRevision ?? '0', expectedReset)) throw new Error('Inventory reset marker missing');
   const customers = dataset === 'customers' ? customerSnapshotSchema.parse(response.data).data : undefined;
   const snapshot = inventory ?? customers!;
   const revision = inventory?.inventoryRevision ?? customers!.customerRevision;
   const etag = response.headers.etag;
 
-  const obsolete = await scoped(scope, 'rw', async () => {
+  const changes = await scoped(scope, 'rw', async () => {
     const existing = await validMetadata(dataset, scope);
     const required = await requiredRevision(dataset, scope);
     if (existing && older(revision, existing.revision) && !existing.requiredRevision) return;
     if (older(revision, target) || (required && older(revision, required))
         || (existing && older(revision, existing.revision))) throw new Error('Older snapshot received');
 
+    const reset = Boolean(inventory?.resetRevision && older(existing?.resetRevision ?? '0', inventory.resetRevision));
     const obsolete = [];
     if (inventory) {
       const currentById = new Map(inventory.products.map((product) => [product.id, product]));
@@ -70,8 +73,11 @@ export async function synchronizeSnapshot(dataset: Dataset, target: string, scop
       ...scopeFields(scope), key: dataset, revision, snapshotAt: snapshot.snapshotAt,
       syncedAt: downloadedAt, downloadedAt, etag: typeof etag === 'string' ? etag : undefined,
       rowCount: inventory?.products.length ?? customers!.customers.length, companyCount: inventory?.companies.length,
+      ...(inventory ? { resetRevision: inventory.resetRevision ?? existing?.resetRevision } : {}),
     });
-    return obsolete;
+    return { obsolete, reset };
   });
-  if (obsolete?.length && !scope.signal.aborted) await invalidateProductImages(obsolete).catch(() => {});
+  if (!changes || scope.signal.aborted) return;
+  if (changes.reset) await clearProductImageCaches().catch(() => {});
+  else if (changes.obsolete.length) await invalidateProductImages(changes.obsolete).catch(() => {});
 }

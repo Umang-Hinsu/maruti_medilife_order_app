@@ -58,7 +58,8 @@ export function createImageMutations<T extends PgQueryResultHKT>(
     return locked(async (tx) => {
       await tx.update(journal).set({ status: 'failed', failure: { status: error.status, code: error.code, message: error.message },
         leaseUntil: null, leaseId: null, cleanupFile: file ?? null,
-        cleanupAfter: clock() }).where(and(eq(journal.id, operation.id), eq(journal.status, 'uploading'), eq(journal.leaseId, operation.leaseId!)));
+        cleanupAfter: error.code === 'IMAGE_UPLOAD_REJECTED' ? null : clock() })
+        .where(and(eq(journal.id, operation.id), eq(journal.status, 'uploading'), eq(journal.leaseId, operation.leaseId!)));
       const [record] = await tx.select({ result: journal.result }).from(journal).where(eq(journal.id, operation.id));
       return record?.result;
     });
@@ -161,7 +162,7 @@ export function createImageMutations<T extends PgQueryResultHKT>(
       if (recover) file = await storage.lookup(productId, operation.imageId!, operation.managedPath!);
       else file = { productId, ...await storage.upload(productId, operation.imageId!, input.image!) };
     } catch (error) {
-      if (error instanceof ProductImageError && ['IMAGE_STORAGE_AUTH_FAILED', 'IMAGE_STORAGE_LIMIT_REACHED', 'IMAGE_STORAGE_RATE_LIMITED'].includes(error.code)) {
+      if (error instanceof ProductImageError && ['IMAGE_STORAGE_AUTH_FAILED', 'IMAGE_STORAGE_LIMIT_REACHED', 'IMAGE_STORAGE_RATE_LIMITED', 'IMAGE_UPLOAD_REJECTED'].includes(error.code)) {
         await failOperation(operation, error);
         throw error;
       }

@@ -305,7 +305,7 @@ test('shows historical billed data and sends only an explicit audited restoratio
   const productId = '12ba8282-2789-4479-9a16-08b31a6e637b';
   const order = {
     id, orderNumber: 'ORD-HISTORICAL', status: 'BILLED', createdAt: '2026-11-29T08:00:00Z',
-    customerSnapshot: { name: 'Historical customer', city: 'Surat' }, externalBillNumber: 'PH-17',
+    customerSnapshot: { name: 'Historical customer', address: 'Surat' }, externalBillNumber: 'PH-17',
     totalQuantity: '2', totalAmount: '21.00', revision: 4,
     items: [{ id: productId, productId, productNameSnapshot: 'Historical item', companyNameSnapshot: 'Original company',
       packingSnapshot: 'Box', quantity: 2, mrpSnapshot: '10.50', lineTotal: '21.00' }],

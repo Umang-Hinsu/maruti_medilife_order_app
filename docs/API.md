@@ -137,3 +137,7 @@ Health, authentication, stock imports, catalog synchronization, customers, onlin
 Order status values are enforced by API validation and PostgreSQL migration 0007. The supported values are `PENDING_BILLING`, `BILLED`, and `CANCELLED`.
 
 After migration 0008, successful creation returns the authoritative `orderNumber`, such as `ORD-000001`, alongside the existing UUID. A successful idempotent replay returns the same identifiers. Use the UUID for `/orders/:id` routes. Existing numbers continue to appear in the API and printable document. The paginated `search` parameter accepts full numbers, numeric substrings such as `000001`, and legacy number text. The external PharmaCare bill number remains a separate field.
+
+## Phase 25D customer and reset contracts
+
+Customer APIs accept Party Name and optional Address. Order and document customer snapshots contain the historical name and optional address. Customer snapshots use the customers-v3 validator. Inventory snapshots include resetRevision, a decimal string separate from the normal inventory revision. It advances when an authorized testing-data reset invalidates retained product images.

@@ -55,7 +55,7 @@ it('returns empty snapshots and independent versions with bodyless conditional r
     await request(app).get(root + path).expect(401);
   }
   const start = queries.length;
-  await versions('0', '0');
+  await versions('0', '1');
   expect(queries.slice(start)).toHaveLength(2);
   expect(queries[start + 1]).toMatch(/cross join "customer_state"/i);
   for (const [path, key, empty] of [
@@ -64,8 +64,9 @@ it('returns empty snapshots and independent versions with bodyless conditional r
   ] as const) {
     const version = await api('get', path + '/version').expect(200);
     const snapshot = await api('get', path + '/snapshot').expect(200).expect('Cache-Control', 'private, no-store');
-    expect(version.body.data[key]).toBe('0');
-    expect(snapshot.body.data).toMatchObject({ [key]: '0', snapshotAt: version.body.data.updatedAt, ...empty });
+    const initialRevision = key === 'customerRevision' ? '1' : '0';
+    expect(version.body.data[key]).toBe(initialRevision);
+    expect(snapshot.body.data).toMatchObject({ [key]: initialRevision, snapshotAt: version.body.data.updatedAt, ...empty });
     const offset = queries.length;
     const cached = await api('get', path + '/snapshot').set('If-None-Match', snapshot.headers.etag)
       .expect('ETag', snapshot.headers.etag).expect(304);
@@ -77,21 +78,21 @@ it('returns empty snapshots and independent versions with bodyless conditional r
 it('advances customer revision only on changes, excludes inactive rows and rolls back revisions and data together', async () => {
   const created = await api('post', '/customers').send({ name: 'Revision Store', address: 'Surat' }).expect(201);
   customerId = created.body.data.id;
-  expect(created.body).toMatchObject({ previousCustomerRevision: '0', customerRevision: '1' });
+  expect(created.body).toMatchObject({ previousCustomerRevision: '1', customerRevision: '2' });
   await api('patch', '/customers/' + customerId).send({ name: ' Revision   Store ' }).expect(200)
-    .expect(({ body }) => expect(body).toMatchObject({ previousCustomerRevision: '1', customerRevision: '1' }));
+    .expect(({ body }) => expect(body).toMatchObject({ previousCustomerRevision: '2', customerRevision: '2' }));
   const [updated, during] = await Promise.all([
     api('patch', '/customers/' + customerId).send({ address: 'Pune' }).expect(200),
     api('get', '/customers/snapshot').expect(200),
   ]);
-  expect(updated.body).toMatchObject({ previousCustomerRevision: '1', customerRevision: '2' });
-  expect(during.body.data.customers[0].address).toBe(during.body.data.customerRevision === '1' ? 'Surat' : 'Pune');
+  expect(updated.body).toMatchObject({ previousCustomerRevision: '2', customerRevision: '3' });
+  expect(during.body.data.customers[0].address).toBe(during.body.data.customerRevision === '2' ? 'Surat' : 'Pune');
   const removed = await api('delete', '/customers/' + customerId).expect(200);
-  expect(removed.body).toMatchObject({ previousCustomerRevision: '2', customerRevision: '3', data: { active: false } });
-  await api('get', '/customers/snapshot').set('If-None-Match', 'W/"customers-v2-2"').expect(200)
-    .expect(({ body }) => expect(body.data).toMatchObject({ customerRevision: '3', customers: [] }));
+  expect(removed.body).toMatchObject({ previousCustomerRevision: '3', customerRevision: '4', data: { active: false } });
+  await api('get', '/customers/snapshot').set('If-None-Match', 'W/"customers-v3-3"').expect(200)
+    .expect(({ body }) => expect(body.data).toMatchObject({ customerRevision: '4', customers: [] }));
   await api('patch', '/customers/' + customerId + '/restore').expect(200)
-    .expect(({ body }) => expect(body).toMatchObject({ previousCustomerRevision: '3', customerRevision: '4', data: { active: true } }));
+    .expect(({ body }) => expect(body).toMatchObject({ previousCustomerRevision: '4', customerRevision: '5', data: { active: true } }));
   await pg.exec(`
     create function reject_customer_revision_fixture() returns trigger language plpgsql as $$
       begin raise exception 'fixture rollback'; end;
@@ -104,7 +105,7 @@ it('advances customer revision only on changes, excludes inactive rows and rolls
   } finally {
     await pg.exec('drop trigger reject_customer_revision_fixture on customer_state; drop function reject_customer_revision_fixture();');
   }
-  await versions('0', '4');
+  await versions('0', '5');
   await api('get', '/customers/snapshot').expect(200).expect(({ body }) => {
     expect(body.data.customers).toMatchObject([{ id: customerId, address: 'Pune' }]);
     expect(body.data.customers[0]).not.toHaveProperty('gstin');
@@ -124,7 +125,7 @@ it('preserves independent revisions through import, stock changes, billing, read
     .field('expectedInventoryRevision', revision).field('importRequestId', id).attach('file', file, 'ProductLedger.XLS');
   await api('post', '/stock-imports/preview').attach('file', file, 'ProductLedger.XLS').expect(200)
     .expect(({ body }) => expect(body.data).toMatchObject({ inventoryRevision: '0', totalProducts: 2 }));
-  await versions('0', '4');
+  await versions('0', '5');
   await confirm(importRequestId, '0').expect(200);
   const snapshot = await api('get', '/inventory/snapshot').expect(200);
   expect(snapshot.body.data.products).toMatchObject([{ stockQuantity: 5 }, { stockQuantity: 4 }]);
@@ -151,7 +152,7 @@ it('preserves independent revisions through import, stock changes, billing, read
   }).expect(200).expect(({ body }) => expect(body.data).toMatchObject({ inventoryRevision: '3', affectedProducts: [] }));
   await api('get', '/dashboard/summary').expect(200, { data: { totalBills: 1, pendingBilling: 0, billed: 1 } });
   await api('get', '/products?search=fixture').expect(200);
-  await versions('3', '4');
+  await versions('3', '5');
   await api('patch', '/orders/' + id).send({
     mutationRequestId: randomUUID(), expectedOrderRevision: 3, items: [{ productId, quantity: 3 }],
   }).expect(200).expect(({ body }) => expect(body.data).toMatchObject({
@@ -174,7 +175,7 @@ it('preserves independent revisions through import, stock changes, billing, read
   await confirm(randomUUID(), '5').expect(200);
   const [after] = await db.select().from(schema.inventoryState);
   expect(after.stockImportGeneration).toBe(before.stockImportGeneration + 1n);
-  await versions('5', '4');
+  await versions('5', '5');
 });
 
 it('runs the catalog and order workflow at a larger synthetic inventory size and revokes the session', async () => {

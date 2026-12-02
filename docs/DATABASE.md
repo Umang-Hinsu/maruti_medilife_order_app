@@ -81,3 +81,9 @@ The migration locks `orders` while changing the default and seeding the sequence
 Migration `0009_product_image_metadata.sql` adds nullable `image_url`, `image_file_id` and `image_updated_at` plus bigint `image_version` with default 0. It keeps `image_path`, existing UUIDs and their references. A managed image requires a unique provider ID, HTTPS URL, positive version and update timestamp. It occupies the image association in place of a legacy path. The legacy path mutation increments the image version only when the path changes, including removal. Excel import updates stock, MRP and activity without changing image fields. Returning products retain their association.
 
 Migration `0010_product_image_mutations.sql` adds the persistent image mutation journal. It stores the caller, product, payload hash, intended immutable path, committed result or failure, cleanup reference and lease. The product assignment, inventory revision and journal result commit together under the inventory lock. Only provider references and metadata are persisted.
+
+## Phase 25D customer cleanup and test-data reset
+
+Migration 0011 removes the legacy customer contact person, mobile, city and GSTIN columns and their two indexes. The remaining columns are id, name, active, created_at, updated_at and address. The existing UUID keys, name check and three surviving indexes stay in place. Name is required. Address is optional. Historical order snapshots retain the recorded name and address. The migration removes only redundant customer keys from the order JSON and advances the customer revision.
+
+Migration 0012 adds inventory_state.reset_revision. The reset advances both revisions and publishes the new inventory revision as the reset marker. The order sequence uses a transactional restart after deletion of testing orders.

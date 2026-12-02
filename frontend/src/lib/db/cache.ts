@@ -14,6 +14,7 @@ export type DatasetMetadata = CacheScope & {
   rowCount: number;
   companyCount?: number;
   requiredRevision?: string;
+  resetRevision?: string;
 };
 type OwnerMetadata = CacheScope & { key: 'owner' };
 export type CachedCompany = CompanySnapshotRow & { normalizedName: string };
@@ -53,6 +54,11 @@ class CatalogCache extends Dexie {
       if (metadata) await tx.table('sync_metadata').update('inventory', {
         requiredRevision: metadata.requiredRevision ?? metadata.revision, etag: undefined,
       });
+    });
+    this.version(5).stores({ customers: 'id, normalizedName' }).upgrade(async (tx) => {
+      // Discard only the customer snapshot and its validator so old records cannot retain removed fields.
+      await tx.table('customers').clear();
+      await tx.table('sync_metadata').delete('customers');
     });
   }
 }
