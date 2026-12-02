@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const imageKitSchema = z.object({
-  IMAGEKIT_PRIVATE_KEY: z.string().trim().regex(/^private_[A-Za-z0-9_-]+$/),
+  IMAGEKIT_PRIVATE_KEY: z.string().trim().regex(/^private_[A-Za-z0-9_+/-]+=*$/),
   IMAGEKIT_URL_ENDPOINT: z.string().trim().url().refine((input) => {
     const url = URL.parse(input);
     return url !== null && url.protocol === 'https:' && /^https:\/\//i.test(input) && !url.username && !url.password && !url.port
